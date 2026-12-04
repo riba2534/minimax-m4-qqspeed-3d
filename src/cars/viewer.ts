@@ -87,13 +87,20 @@ export function createCarViewer(canvas: HTMLCanvasElement): CarViewer {
   const horizon = new THREE.Color(0x080b14);
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 200);
 
-  // 程序化影棚环境：车漆和玻璃反射用的就是它
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const room = new RoomEnvironment();
-  const envTarget = pmrem.fromScene(room, 0.03);
-  room.dispose();
-  pmrem.dispose();
-  scene.environment = envTarget.texture;
+  // 程序化影棚环境：车漆和玻璃反射用的就是它。
+  // 环境贴图是一次性烘焙进渲染目标的，WebGL 上下文丢失再恢复后渲染目标内容会丢（变全黑），所以恢复时要重新烘焙。
+  let envTarget: THREE.WebGLRenderTarget | null = null;
+  const bakeEnv = (): void => {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const room = new RoomEnvironment();
+    const target = pmrem.fromScene(room, 0.03);
+    room.dispose();
+    pmrem.dispose();
+    envTarget?.dispose();
+    envTarget = target;
+    scene.environment = target.texture;
+  };
+  bakeEnv();
   scene.environmentIntensity = 0.6;
 
   const bgGeo = new THREE.SphereGeometry(80, 24, 12);
@@ -251,6 +258,16 @@ export function createCarViewer(canvas: HTMLCanvasElement): CarViewer {
     idle = 0;
     place();
   };
+  // 移动端切后台过久、GPU 进程崩溃都会丢上下文：拦下默认行为让浏览器有机会恢复，恢复后重烘环境贴图。
+  // three 自己的恢复监听先注册（会重建内部缓存），这里排在它后面执行。
+  const onContextLost = (e: Event): void => {
+    e.preventDefault();
+  };
+  const onContextRestored = (): void => {
+    if (!disposed) bakeEnv();
+  };
+  canvas.addEventListener('webglcontextlost', onContextLost);
+  canvas.addEventListener('webglcontextrestored', onContextRestored);
   canvas.style.touchAction = 'none';
   canvas.addEventListener('pointerdown', onDown);
   canvas.addEventListener('pointermove', onMove);
@@ -299,6 +316,8 @@ export function createCarViewer(canvas: HTMLCanvasElement): CarViewer {
       canvas.removeEventListener('pointerup', onUp);
       canvas.removeEventListener('pointercancel', onUp);
       canvas.removeEventListener('wheel', onWheel);
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
       model?.dispose();
       model = null;
       floor.dispose();
@@ -308,7 +327,7 @@ export function createCarViewer(canvas: HTMLCanvasElement): CarViewer {
       bgGeo.dispose();
       bgMat.dispose();
       key.shadow.map?.dispose();
-      envTarget.dispose();
+      envTarget?.dispose();
       renderer.dispose();
       released.add(canvas);
       // 只释放上下文还不够：同一块画布再被 createCarViewer 用到时，旧上下文的丢失状态会带过去，
