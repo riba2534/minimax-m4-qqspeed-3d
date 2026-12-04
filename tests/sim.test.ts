@@ -557,15 +557,16 @@ describe('车辆', () => {
     toRacing(race);
     placeAt(p, track.length - 2, 6, 45);
     p.state.lap = 1;
-    let jumped = 0;
     for (let i = 0; i < 60 && !p.state.finished; i++) {
-      const before = p.state.d;
       p.input.throttle = true;
       race.step(DT);
-      if (p.state.finished) jumped = Math.abs(p.state.d - before);
     }
     expect(p.state.finished).toBe(true);
-    expect(jumped).toBeLessThan(0.3);
+    // 完赛后的第一个物理步：巡航接手时车位不能跳
+    const before = p.state.d;
+    expect(before).toBeGreaterThan(4);
+    race.step(DT);
+    expect(Math.abs(p.state.d - before)).toBeLessThan(0.3);
   });
 });
 
