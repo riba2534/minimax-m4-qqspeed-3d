@@ -41,7 +41,7 @@ export class Geo {
   quad(p0: V3, p1: V3, p2: V3, p3: V3, uv: UVRect = FULL_UV, c: RGB = WHITE, cTop: RGB = c): this {
     const b = this.n;
     this.pos.push(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], p2[0], p2[1], p2[2], p3[0], p3[1], p3[2]);
-    this.uv.push(uv[0], uv[1], uv[1], uv[2], uv[2], uv[3], uv[0], uv[3]);
+    this.uv.push(uv[0], uv[1], uv[2], uv[1], uv[2], uv[3], uv[0], uv[3]);
     this.col.push(c[0], c[1], c[2], c[1], c[1], c[2], cTop[0], cTop[1], cTop[2], cTop[0], cTop[1], cTop[2]);
     this.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
     this.n += 4;

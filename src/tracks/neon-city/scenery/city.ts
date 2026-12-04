@@ -99,16 +99,16 @@ export class City {
   // ------------------------------------------------------------------ 摆放
 
   build(sAt: (name: string, u: number) => number, groundY: number): void {
-    this.landmark(150, 85);
+    this.landmark(150, 85, groundY);
     for (const [name, u, h] of [
       ['main', 0.62, 66],
       ['west1', 0.86, 58],
       ['south4', 0.5, 52],
       ['final', 0.3, 70],
     ] as const) {
-      this.gate(sAt(name, u), h);
+      this.gate(sAt(name, u), h, groundY);
     }
-    this.streetRow();
+    this.streetRow(groundY);
     this.blocks(groundY);
     this.skyline();
   }
@@ -131,7 +131,7 @@ export class City {
   }
 
   /** 沿赛道两侧排楼：正面贴着人行道，底层是底商 */
-  private streetRow(): void {
+  private streetRow(groundY: number): void {
     const { track, rng } = this;
     const f = makeFrame();
     const L = track.length;
@@ -162,7 +162,7 @@ export class City {
             stamp: 0,
           };
           if (!this.field.rectClear(x, z, w, d, yaw, 4.3) || !this.lots.tryAdd(b, 1.5)) continue;
-          this.add(b, 0);
+          this.add(b, groundY);
           return;
         }
       });
@@ -222,7 +222,7 @@ export class City {
   }
 
   /** 地标塔：南环核心区最高的楼，塔身三段收分 + 塔尖 */
-  private landmark(x: number, z: number): void {
+  private landmark(x: number, z: number, groundY: number): void {
     const f: Footprint = { x, z, w: 50, d: 50, yaw: 0, stamp: 0 };
     this.lots.tryAdd(f, 4);
     const tiers = [
@@ -230,7 +230,7 @@ export class City {
       [33, 72],
       [21, 54],
     ];
-    let y = 0;
+    let y = groundY;
     tiers.forEach(([size, h], i) => {
       this.walls[2]!.box(x, y, z, size, h, size, 0, { side: (fw, fh) => this.uv(fw, fh), colors: this.faceColors(0, [1, 1, 1.1]), shade: 0.8 });
       this.roofs.top(x, y + h, z, size, size, 0, undefined, ROOF);
@@ -260,7 +260,7 @@ export class City {
   }
 
   /** 门楼：路两侧各一栋等高的塔楼，中间用空中连廊连起来 */
-  private gate(s: number, h: number): void {
+  private gate(s: number, h: number, groundY: number): void {
     const { track, rng } = this;
     const f = makeFrame();
     track.frameAt(s, f);
@@ -273,7 +273,7 @@ export class City {
       const yaw = Math.atan2(-side * f.rx, -side * f.rz);
       const b: Building = { x, z, w: 24, d: 20, yaw, h, style, street: false, tier: false, stamp: 0 };
       if (!this.field.rectClear(x, z, 24, 20, yaw, 4.3) || !this.lots.tryAdd(b, 2)) continue;
-      this.add(b, 0);
+      this.add(b, groundY);
       towers++;
     }
     const bridge = towers === 2;
