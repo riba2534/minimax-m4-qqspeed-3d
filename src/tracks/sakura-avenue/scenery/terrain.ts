@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvasTexture } from '../../../render/textures';
 import type { Track } from '../../../sim/track';
+import { vnoise } from '../../shared/noise';
 import { BANK_TOP, BANK_Y, BED_Y, BRIDGE, FLOWER_FIELDS, HILLS, PLAZAS, POND, RIVER, WATER_Y } from './layout';
-import { type Kit, type Near, type TrackIndex, clamp, fbm, lerp, makeNear, polylineDist, rnd, smoothstep, vnoise } from './util';
+import { type Kit, type Near, type TrackIndex, clamp, fbm, lerp, makeNear, polylineDist, rnd, smoothstep } from './util';
 
 export interface Ground {
   /** 地形网格 */

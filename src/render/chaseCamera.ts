@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { angleDiff, clamp, damp, lerp, mod, smoothstep } from '../core/math';
-import type { Track, TrackFrame, TrackProjection } from '../sim/track';
+import { makeFrame, type Track, type TrackProjection } from '../sim/track';
 import type { VehicleState } from '../sim/types';
 
 type CamMode = 'intro' | 'race' | 'finish';
@@ -18,10 +18,6 @@ const TUNNEL_MARGIN = 14;
 /** 发车前绕车半圈用时；grid 1.2 秒 + 倒计时 3 秒，绕完正好落到车后 */
 const INTRO_TIME = 3.5;
 const INTRO_ORBIT = 2.65;
-
-function makeFrame(): TrackFrame {
-  return { s: 0, x: 0, y: 0, z: 0, tx: 0, tz: 1, rx: -1, rz: 0, slope: 0, hw: 8, curv: 0 };
-}
 
 /**
  * 追尾相机。

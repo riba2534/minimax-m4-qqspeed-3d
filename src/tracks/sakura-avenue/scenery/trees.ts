@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { Track, TrackFrame } from '../../../sim/track';
+import { vnoise } from '../../shared/noise';
 import { BRIDGE, FLOWER_FIELDS, PLAZAS, RESERVED, TUNNEL } from './layout';
 import type { Ground } from './terrain';
-import { type Kit, type TrackIndex, MeshBuilder, clamp, fbm, instancedChunks, makeNear, rnd, tmpObj, vnoise } from './util';
+import { type Kit, type TrackIndex, MeshBuilder, clamp, fbm, instancedChunks, makeNear, rnd, tmpObj } from './util';
 
 interface TreeItem {
   x: number;

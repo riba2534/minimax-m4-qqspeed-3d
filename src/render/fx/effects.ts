@@ -3,7 +3,7 @@ import type { CarModel } from '../../cars/types';
 import { clamp, damp, lerp } from '../../core/math';
 import type { ItemSystem } from '../../sim/items';
 import type { Racer } from '../../sim/racer';
-import type { Track, TrackFrame, TrackProjection } from '../../sim/track';
+import { makeFrame, type Track, type TrackProjection } from '../../sim/track';
 import type { BoostKind, ItemId, Quality, RaceEvent, VehicleState } from '../../sim/types';
 import type { Effects } from '../effects';
 import { FRAME } from './atlas';
@@ -101,7 +101,7 @@ export class EffectsImpl implements Effects {
   private readonly bolts: Bolt[] = [];
   private readonly pending: PendingFirework[] = [];
   private readonly proj: TrackProjection = { idx: -1, s: 0, d: 0 };
-  private readonly frame: TrackFrame = { s: 0, x: 0, y: 0, z: 0, tx: 0, tz: 1, rx: -1, rz: 0, slope: 0, hw: 8, curv: 0 };
+  private readonly frame = makeFrame();
   private readonly v3 = new THREE.Vector3();
   private readonly quat = new THREE.Quaternion();
   private racers: readonly Racer[] = [];
