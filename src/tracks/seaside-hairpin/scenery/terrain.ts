@@ -316,14 +316,35 @@ export function buildTerrain(track: Track, index: TrackIndex, quality: Quality, 
     const cut = clamp(0.7 * Math.abs(landInfo(fr.x, fr.z, info).h - (fr.y - 0.7)) + 3, 5, 26);
     roof = { s0: tunnel.s0 - 1.5, s1: tunnel.s1 + 1.5, half: fr.hw + flat + cut + 2, cols: 16, edgeDip: 1.5 };
   }
+  // 洞顶片的包围盒。阴影烘焙要对几十万个点判断「在不在洞顶上」，
+  // 先用包围盒挡掉绝大多数，剩下的才值得做一次赛道投影。
+  const proj = { idx: 0, s: 0, d: 0 };
+  let roofBox = { x0: 0, x1: 0, z0: 0, z1: 0 };
+  if (roof) {
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let z0 = Infinity;
+    let z1 = -Infinity;
+    for (const s of [roof.s0, roof.s1]) {
+      for (const d of [-roof.half, roof.half]) {
+        track.frameAt(s, fr);
+        const x = fr.x + fr.rx * d;
+        const z = fr.z + fr.rz * d;
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        z0 = Math.min(z0, z);
+        z1 = Math.max(z1, z);
+      }
+    }
+    roofBox = { x0, x1, z0, z1 };
+  }
   /** 洞顶在世界坐标 (x, z) 处的高度；不在范围内返回 -Infinity */
   const roofAt = (x: number, z: number): number => {
-    if (!roof) return -Infinity;
+    if (!roof || x < roofBox.x0 || x > roofBox.x1 || z < roofBox.z0 || z > roofBox.z1) return -Infinity;
     track.project(x, z, -1, proj);
     if (proj.s < roof.s0 || proj.s > roof.s1 || Math.abs(proj.d) > roof.half) return -Infinity;
     return landInfo(x, z, info).h;
   };
-  const proj = { idx: 0, s: 0, d: 0 };
   /** 洞顶片一列上的高度（含最外一列的下沉） */
   const roofCol = (s: number, j: number): number => {
     if (!roof) return 0;
@@ -375,7 +396,9 @@ export function buildTerrain(track: Track, index: TrackIndex, quality: Quality, 
     return lerp(lerp(a, b, fx), lerp(c, d, fx), fz);
   };
 
-  // ---- 烘焙落日长影：朝太阳方向在高度场上步进，被挡住就算在影子里
+  // ---- 烘焙落日长影：朝太阳方向在高度场上步进，被挡住就算在影子里。
+  // 步长从 4 m 起按 1.12 倍放大，30 步约 940 m：岛上的山丘（最高 45 m）影子不到 450 m，
+  // 火山的影子落在东北边、赛道上看不到，不用追那么远。
   const sun = new THREE.Vector3(...THEME.sky.sunDir).normalize();
   const hl = Math.hypot(sun.x, sun.z);
   const sx = sun.x / hl;
@@ -389,16 +412,27 @@ export function buildTerrain(track: Track, index: TrackIndex, quality: Quality, 
       let y = Math.max(H[j * nx + i]!, roofAt(x, z)) + 0.5;
       let stepLen = 4;
       let hit = 0;
-      for (let k = 0; k < 46; k++) {
+      // 朝太阳方向只走不回头：x 递减、z 递增，格子下标跟着走就行，不用每步二分查找
+      let ci = i;
+      let cj = j;
+      for (let k = 0; k < 30; k++) {
         x += sx * stepLen;
         z += sz * stepLen;
         y += rise * stepLen;
-        if (y > 190) break;
-        if (Math.max(sample(x, z), roofAt(x, z)) > y) {
+        if (y > 60 || x <= xs[0]! || z >= zs[nz - 1]!) break;
+        while (ci > 0 && xs[ci]! > x) ci--;
+        while (cj < nz - 2 && zs[cj + 1]! <= z) cj++;
+        const fx = (x - xs[ci]!) / (xs[ci + 1]! - xs[ci]!);
+        const fz = (z - zs[cj]!) / (zs[cj + 1]! - zs[cj]!);
+        const a = H[cj * nx + ci]!;
+        const b = H[cj * nx + ci + 1]!;
+        const c = H[(cj + 1) * nx + ci]!;
+        const d = H[(cj + 1) * nx + ci + 1]!;
+        if (Math.max(lerp(lerp(a, b, fx), lerp(c, d, fx), fz), roofAt(x, z)) > y) {
           hit = 1;
           break;
         }
-        stepLen *= 1.07;
+        stepLen *= 1.12;
       }
       S[j * nx + i] = hit;
     }

@@ -163,7 +163,8 @@ export function buildSea(terrain: Terrain, kit: Kit): Sea {
 
   return {
     update(dt: number): void {
-      uniforms.uTime.value += dt;
+      // 着色器里时间是 float，绕回避免长时间游玩后精度变差（每小时跳一次，看不出来）
+      uniforms.uTime.value = (uniforms.uTime.value + dt) % 3600;
     },
   };
 }
