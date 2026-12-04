@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>联机大厅预览</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #05070f;
+        overflow: hidden;
+        font: 13px/1.5 ui-monospace, Menlo, Consolas, "PingFang SC", monospace;
+        color: #dbe6ff;
+      }
+      #lobby {
+        position: fixed;
+        inset: 0;
+      }
+      body.has-panel #lobby {
+        bottom: 196px;
+      }
+      #pose {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 196px;
+        display: none;
+        grid-template-columns: 300px minmax(0, 1fr) minmax(0, 1fr);
+        gap: 12px;
+        padding: 10px 14px;
+        background: #0a0f1e;
+        border-top: 2px solid #19e3ff;
+      }
+      body.has-panel #pose {
+        display: grid;
+      }
+      #pose h3 {
+        margin: 0 0 6px;
+        font-size: 13px;
+        color: #19e3ff;
+      }
+      #pose button {
+        font: inherit;
+        margin: 0 6px 6px 0;
+        padding: 3px 10px;
+        cursor: pointer;
+        color: #dbe6ff;
+        background: #17203a;
+        border: 1px solid #33456f;
+      }
+      #pose pre {
+        margin: 0;
+        height: 150px;
+        overflow: auto;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      #pose .col {
+        min-width: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="lobby"></div>
+    <div id="pose">
+      <div class="col">
+        <h3>位姿测试</h3>
+        <div>
+          <button id="dual" type="button">同页双客户端</button>
+          <button id="toggle" type="button">停止发送</button>
+        </div>
+        <pre id="stats"></pre>
+      </div>
+      <div class="col">
+        <h3>收到的位姿（来源 #序号 x, z 延迟）</h3>
+        <pre id="poses"></pre>
+      </div>
+      <div class="col">
+        <h3>事件日志</h3>
+        <pre id="log"></pre>
+      </div>
+    </div>
+    <script type="module" src="./net.ts"></script>
+  </body>
+</html>
