@@ -89,6 +89,17 @@ export const UI_ICONS = {
     <path d="M24 16v13" stroke="#0b1020" stroke-width="5" stroke-linecap="round"/>
     <circle cx="24" cy="35" r="2.8" fill="#0b1020"/>`,
   ),
+  // 提示：圆圈里的 i
+  info: svg(
+    `<circle cx="24" cy="24" r="19" stroke="currentColor" stroke-width="4"/>
+    <path d="M24 22v13" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/>
+    <circle cx="24" cy="14" r="2.8" fill="currentColor"/>`,
+  ),
+  // 观战：眼睛
+  eye: svg(
+    `<path d="M3 24c5-9 12-13 21-13s16 4 21 13c-5 9-12 13-21 13S8 33 3 24z" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/>
+    <circle cx="24" cy="24" r="6.5" fill="currentColor"/>`,
+  ),
   gear: svg(
     `<path d="M24 15a9 9 0 100 18 9 9 0 000-18z" stroke="currentColor" stroke-width="4"/>
     <path d="M24 3v6M24 39v6M3 24h6M39 24h6M9.2 9.2l4.2 4.2M34.6 34.6l4.2 4.2M9.2 38.8l4.2-4.2M34.6 13.4l4.2-4.2" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/>`,

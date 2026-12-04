@@ -1,6 +1,7 @@
 import type { CarViewer } from '../cars/types';
 import { clamp, el, hexRgb } from './dom';
 import { Hud } from './hud';
+import { createNotices } from './notice';
 import { createOverlay } from './panels';
 import {
   createError,
@@ -36,6 +37,9 @@ export function createUI(root: HTMLElement, ctx: UIContext): UI {
   const hud = new Hud(ctx);
   box.append(hud.el);
   const overlay = createOverlay(ctx);
+  // 提示条在所有界面之上；之后新建的界面元素都排在它后面，所以靠 z-index 压住
+  const notices = createNotices();
+  box.append(notices.el);
 
   let viewer: CarViewer | null = null;
   let current: Screen | null = null;
@@ -126,6 +130,7 @@ export function createUI(root: HTMLElement, ctx: UIContext): UI {
     const next = screen === 'race' ? null : getScreen(screen);
     current = next;
     currentName = screen;
+    box.dataset.screen = screen;
     for (const node of screenEls) node.classList.toggle('qq-on', node === next?.el);
 
     hud.show(screen === 'race');
@@ -194,6 +199,9 @@ export function createUI(root: HTMLElement, ctx: UIContext): UI {
       if (currentName !== 'loading') show('loading');
       (getScreen('loading') as ReturnType<typeof createLoading>).setProgress(ratio, label);
     },
+    notice(text: string, kind?: 'info' | 'error'): void {
+      notices.push(text, kind);
+    },
     hud(snapshot, view): void {
       hud.update(snapshot, view);
     },
@@ -207,6 +215,7 @@ export function createUI(root: HTMLElement, ctx: UIContext): UI {
       current = null;
       releaseViewer();
       hud.dispose();
+      notices.dispose();
       box.remove();
       style.remove();
     },

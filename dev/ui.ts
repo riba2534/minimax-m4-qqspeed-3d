@@ -9,10 +9,14 @@
  *     &mode=item|speed      道具 / 竞速模式（默认 item）
  *     &touch=1     打开触屏按键
  *     &fps=1       显示帧率
+ *     &spectating=1  观战状态（本机没有参赛：隐藏时速表 / 道具槽 / 按键 / 名次，顶部显示跟车对象）
+ *     &notice=文本1|文本2   顶部提示，多条用 | 分开（排队，一条 4 秒）
+ *     &kind=error  提示用红色调（默认 info）
  *     &overlay=settings|help   菜单里顺手打开设置 / 说明浮层
  *     &lobby=null  联机大厅返回 null（默认挂一个占位大厅）
  *     &online=0    隐藏联机入口（默认显示）
  *     &p=0.6       loading 界面的进度
+ *     &laps=3      菜单里当前赛道的圈数（检查「切走再切回来」的圈数记忆）
  *     &rank=2      results 界面里玩家的名次
  *     &results=1   sim=1 时跑完一场后自动切到成绩界面（检查「完赛横幅 → 成绩」的整条流程）
  *
@@ -37,6 +41,7 @@ const simOn = q.get('sim') === '1';
 const freeze = q.get('freeze') === '1';
 const t0 = num('t', 12.3);
 const mode = q.get('mode') === 'speed' ? 'speed' : 'item';
+const spectating = q.get('spectating') === '1';
 const PLAYER = 5;
 
 // ---------------------------------------------------------------- 假数据
@@ -62,7 +67,7 @@ const cars: CarSpec[] = [
   { ...CAR_SPECS[2]!, id: 'fake-two', name: '备用测试车', nameEn: 'SPARE', tier: 'C', model: 'xuantie', defaultPaint: '#0077b6', paints: ['#0077b6', '#fb8500'] },
 ];
 
-const selections: UISelections = { mode, trackId: tracks[0]!.id, carId: cars[1]!.id, paint: cars[1]!.defaultPaint, difficulty: 'normal', laps: 2 };
+const selections: UISelections = { mode, trackId: tracks[0]!.id, carId: cars[1]!.id, paint: cars[1]!.defaultPaint, difficulty: 'normal', laps: num('laps', 2) };
 const settings: Settings = { quality: 'medium', master: 0.8, music: 0.6, sfx: 0.9, touch: q.get('touch') === '1', showFps: q.get('fps') === '1', name: '车手' };
 
 const logEl = document.getElementById('log')!;
@@ -261,7 +266,7 @@ class FakeRace {
       airborne: t > 14 && t < 15.2,
       lap: this.lap,
       totalLaps: 2,
-      rank: this.rank,
+      rank: spectating ? 0 : this.rank,
       total: 6,
       lapTime: racing ? Math.max(0, time - (this.lapStart - GO)) : 0,
       bestLap: this.bestLap,
@@ -272,6 +277,7 @@ class FakeRace {
       stunned,
       fogged: t < this.fogUntil,
       shocked,
+      spectating,
       standings: this.standings(),
     };
   }
@@ -286,7 +292,7 @@ class FakeRace {
       progress: id === PLAYER ? progress : Math.max(0, progress + GAPS[id]!),
       finished: id === 0 ? this.t > 37 : id === PLAYER && this.finished,
       time: id === 0 ? 33 : id === PLAYER && this.finished ? 35 : 0,
-      isPlayer: id === PLAYER,
+      isPlayer: id === PLAYER && !spectating,
       paint: PAINTS[id]!,
     }));
     list.sort((a, b) => b.progress - a.progress);
@@ -310,15 +316,17 @@ class FakeRace {
     };
     const carsView = NAMES.map((_, id) => {
       const [x, z] = at(progress + GAPS[id]! + 0.02);
-      return { id, x, z, isPlayer: id === PLAYER, paint: PAINTS[id]! };
+      return { id, x, z, isPlayer: id === PLAYER && !spectating, paint: PAINTS[id]! };
     });
     const racing = this.t >= GO;
-    const tags = [0, 1].map((id) => ({
+    // 观战时没有自己的车，头顶的名牌多给几辆，把前几名都标出来
+    const tagIds = spectating ? [0, 1, 2, 3] : [0, 1];
+    const tags = tagIds.map((id) => ({
       id,
       name: NAMES[id]!,
       rank: id + 1,
-      x: w * (0.5 + (id === 0 ? 0.13 : -0.1)),
-      y: h * (id === 0 ? 0.5 : 0.46),
+      x: w * (0.5 + (id === 0 ? 0.13 : id === 1 ? -0.1 : id === 2 ? 0.26 : -0.25)),
+      y: h * (id === 0 ? 0.5 : id === 1 ? 0.46 : id === 2 ? 0.56 : 0.58),
       visible: racing && this.t < FINISH,
     }));
     return { mode: selections.mode, minimap: mm, bounds: example.bounds, cars: carsView, tags, fps: 60, touch: settings.touch };
@@ -449,6 +457,10 @@ const actions: UIActions = {
     racing = false;
     ui.show('menu');
   },
+  leaveLobby: () => {
+    log('actions.leaveLobby()');
+    ui.show('menu');
+  },
   applySettings: (s) => {
     Object.assign(settings, s);
     log(`actions.applySettings(${JSON.stringify(s)})`);
@@ -482,7 +494,7 @@ function showScreen(name: ScreenName): void {
     const rank = num('rank', 2);
     // 玩家插到第 rank 名，其余 AI 依次排在前后
     const others = s.standings.filter((x) => !x.isPlayer).map((x, i) => ({ ...x, finished: true, time: 93.1 + (i >= rank - 1 ? i + 1 : i) * 1.37 }));
-    const me = { ...s.standings.find((x) => x.isPlayer)!, finished: true, time: 93.1 + (rank - 1) * 1.37 + 0.3 };
+    const me = { ...(s.standings.find((x) => x.isPlayer) ?? s.standings[0]!), finished: true, time: 93.1 + (rank - 1) * 1.37 + 0.3 };
     const standings = [...others.slice(0, rank - 1), me, ...others.slice(rank - 1)].map((x, i) => ({ ...x, rank: i + 1 }));
     const data: ResultsData = {
       standings,
@@ -505,6 +517,9 @@ function showScreen(name: ScreenName): void {
 
 showScreen(screen);
 if (screen === 'race' && simOn) racing = true;
+for (const text of (q.get('notice') ?? '').split('|')) {
+  if (text.trim()) ui.notice(text, q.get('kind') === 'error' ? 'error' : 'info');
+}
 if (screen === 'menu') {
   const which = q.get('overlay');
   if (which) (document.querySelector(which === 'help' ? '.qq-menu-nav button:last-child' : '.qq-menu-nav button:nth-child(2)') as HTMLElement | null)?.click();

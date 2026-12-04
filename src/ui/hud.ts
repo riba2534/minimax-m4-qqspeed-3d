@@ -101,6 +101,8 @@ interface TagNode {
   y: number;
   vis: boolean;
   paint: string;
+  /** 最后一次在 view.tags 里出现是哪一帧；落后于当前帧的节点会被回收 */
+  seen: number;
 }
 
 /**
@@ -125,14 +127,17 @@ export class Hud {
   private tipDeg = -90;
   private gaugeQ = -1;
   private fpsAt = -Infinity;
+  private spectating = false;
+  private frame = 0;
 
   // 节点
-  private root: Record<'touch' | 'nitro' | 'boost' | 'stun' | 'wrong' | 'itemMode' | 'fog' | 'shock', Flag>;
+  private root: Record<'touch' | 'nitro' | 'boost' | 'stun' | 'wrong' | 'itemMode' | 'fog' | 'shock' | 'spectating', Flag>;
   private rankBox: HTMLElement;
   private rankNo: TextSlot;
   private rankTotal: TextSlot;
   private lapNo: TextSlot;
   private lapTotal: TextSlot;
+  private spectateName: TextSlot;
   private time: TextSlot;
   private lapTime: TextSlot;
   private best: TextSlot;
@@ -179,6 +184,9 @@ export class Hud {
     const lapBox = el('div', { class: 'qq-hud-box qq-lap' }, label('圈数'), el('div', { class: 'qq-lap-no' }, el('b', { class: 'qq-num' }), el('i', { class: 'qq-num' })));
     this.lapNo = new TextSlot(lapBox.querySelector('b')!);
     this.lapTotal = new TextSlot(lapBox.querySelector('i')!);
+    // 观战标记：只在联机观战时出现，名字是被跟的那辆车（排行榜第一名）
+    const spectate = el('div', { class: 'qq-spectate' }, el('span', { class: 'qq-ico', html: UI_ICONS.eye }), el('span', { text: '观战中 · 跟车：' }), el('b'));
+    this.spectateName = new TextSlot(spectate.querySelector('b')!);
 
     const timeBox = el('div', { class: 'qq-time qq-num' });
     const lapTimeBox = num('qq-lap-time');
@@ -254,7 +262,7 @@ export class Hud {
       this.flash,
       stars,
       this.tagLayer,
-      el('div', { class: 'qq-tl' }, this.rankBox, lapBox),
+      el('div', { class: 'qq-tl' }, this.rankBox, lapBox, spectate),
       this.map.el,
       el('div', { class: 'qq-timer' }, timeBox, el('div', { class: 'qq-times' }, el('span', {}, '本圈', lapTimeBox), el('span', {}, '最快', bestBox)), wrong),
       el(
@@ -279,6 +287,7 @@ export class Hud {
       itemMode: new Flag(this.el, 'qq-item-mode'),
       fog: new Flag(this.el, 'qq-fogged'),
       shock: new Flag(this.el, 'qq-shocked'),
+      spectating: new Flag(this.el, 'qq-spectating'),
     };
 
     // 右上角两个按钮：复位按住生效，暂停点一下
@@ -354,6 +363,15 @@ export class Hud {
     this.lastPhase = s.phase;
     if (!this.on) return;
 
+    // 观战：本机没有参赛。隐藏只属于玩家的部件，圈数改看被跟的那辆车（排行榜第一名）
+    if (s.spectating !== this.spectating) {
+      this.spectating = s.spectating;
+      if (s.spectating) this.touch.releaseAll();
+    }
+    this.root.spectating.set(s.spectating);
+    const lead = s.spectating ? s.standings[0] : undefined;
+    if (lead) this.spectateName.set(lead.name);
+
     // 名次 / 圈数
     if (s.rank !== this.lastRank) {
       const up = this.lastRank > 0 && s.rank < this.lastRank;
@@ -363,7 +381,7 @@ export class Hud {
     }
     this.rankNo.set(String(s.rank));
     this.rankTotal.set(`/${s.total}`);
-    this.lapNo.set(String(s.lap));
+    this.lapNo.set(String(lead ? lead.lap : s.lap));
     this.lapTotal.set(`/${s.totalLaps}`);
 
     // 计时
@@ -435,14 +453,16 @@ export class Hud {
 
     // 其它车头顶的名牌：用 transform 定位
     const layer = this.tagLayer;
+    const frame = ++this.frame;
     for (const t of v.tags) {
       let n = this.tags.get(t.id);
       if (!n) {
         const box = el('div', { class: 'qq-tag' }, el('b', { class: 'qq-num' }), el('i'), el('span'));
         layer.append(box);
-        n = { el: box, rank: new TextSlot(box.querySelector('b')!), name: new TextSlot(box.querySelector('span')!), x: -1, y: -1, vis: false, paint: '' };
+        n = { el: box, rank: new TextSlot(box.querySelector('b')!), name: new TextSlot(box.querySelector('span')!), x: -1, y: -1, vis: false, paint: '', seen: frame };
         this.tags.set(t.id, n);
       }
+      n.seen = frame;
       n.rank.set(String(t.rank));
       n.name.set(t.name);
       const car = v.cars.find((c) => c.id === t.id);
@@ -464,12 +484,19 @@ export class Hud {
         }
       }
     }
+    // 这一帧没再出现的车（联机时中途退出的玩家）：名牌不能留在原地
+    for (const [id, n] of this.tags) {
+      if (n.seen === frame) continue;
+      n.el.remove();
+      this.tags.delete(id);
+    }
 
-    // 触屏按键
-    if (v.touch !== this.touchOn) {
-      this.touchOn = v.touch;
-      this.root.touch.set(v.touch);
-      if (v.touch) this.touch.layout();
+    // 触屏按键（观战时没有可操作的东西）
+    const touch = v.touch && !s.spectating;
+    if (touch !== this.touchOn) {
+      this.touchOn = touch;
+      this.root.touch.set(touch);
+      if (touch) this.touch.layout();
     }
 
     // 帧率：最多每秒刷 4 次

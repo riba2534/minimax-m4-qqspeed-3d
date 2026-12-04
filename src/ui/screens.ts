@@ -217,7 +217,8 @@ export function createMenu(ctx: UIContext, host: ScreenHost, overlay: Overlay): 
   const sel = ctx.selections;
   // 每条赛道记住自己选过的圈数；没选过就用赛道推荐的圈数
   const lapsByTrack = new Map<string, number>();
-  const firstTrack = sel.trackId;
+  // 第一次进菜单时，当前赛道已经带着上次存的圈数：只记这一次，之后切回来都按记住的来
+  let firstDraw = true;
 
   const mode = createSeg<GameMode>(
     'qq-brand',
@@ -316,7 +317,7 @@ export function createMenu(ctx: UIContext, host: ScreenHost, overlay: Overlay): 
     const t = ctx.tracks.find((x) => x.id === id);
     if (!t) return;
     sel.trackId = id;
-    sel.laps = lapsByTrack.get(id) ?? (id === firstTrack ? clamp(sel.laps, 1, 5) : clamp(t.laps, 1, 5));
+    sel.laps = lapsByTrack.get(id) ?? clamp(t.laps, 1, 5);
     sync();
   }
 
@@ -347,6 +348,10 @@ export function createMenu(ctx: UIContext, host: ScreenHost, overlay: Overlay): 
   return {
     el: root,
     enter(): void {
+      if (firstDraw) {
+        firstDraw = false;
+        lapsByTrack.set(sel.trackId, clamp(sel.laps, 1, 5));
+      }
       lobbyBtn.hidden = !ctx.online;
       sync();
       host.attachViewer(stage.slot);
@@ -596,7 +601,8 @@ export function createLobby(ctx: UIContext, host: ScreenHost): Screen {
   const back = el('button', { class: 'qq-btn qq-sm', attrs: { type: 'button', 'data-silent': true }, html: `${icon('back')}返回` });
   back.addEventListener('click', () => {
     ctx.actions.uiSound('back');
-    host.go('menu');
+    // 返回要真的退出房间：只切界面的话人还留在房间里，房主开赛会把正在跑的单机比赛顶掉
+    ctx.actions.leaveLobby();
   });
   const root = el(
     'div',

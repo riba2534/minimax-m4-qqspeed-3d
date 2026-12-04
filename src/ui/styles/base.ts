@@ -392,6 +392,44 @@ export const BASE_CSS = `
 .qq-scroll::-webkit-scrollbar { width: calc(var(--u) * 6); height: calc(var(--u) * 6); }
 .qq-scroll::-webkit-scrollbar-thumb { background: rgba(150, 185, 255, 0.3); }
 
+/* ---------------------------------------------------------------- 顶部提示 */
+.qq-notices { position: absolute; left: 50%; top: calc(var(--u) * 6); z-index: 40; display: flex; justify-content: center; max-width: 94%; transform: translateX(-50%); pointer-events: none; }
+/* 顶部中央被占用的界面，提示让到下面：比赛是计时，车库是标题 */
+.qq-ui[data-screen="race"] .qq-notices { top: calc(var(--u) * 98); }
+.qq-ui[data-screen="garage"] .qq-notices { top: calc(var(--u) * 80); }
+.qq-ui.qq-compact[data-screen="race"] .qq-notices { top: calc(var(--u) * 84); }
+.qq-ui.qq-compact[data-screen="garage"] .qq-notices { top: calc(var(--u) * 64); }
+.qq-notice {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  max-width: 100%;
+  padding: calc(var(--u) * 8) calc(var(--u) * 28) calc(var(--u) * 8) calc(var(--u) * 18);
+  font-size: var(--fs-md);
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: 0.06em;
+  text-align: center;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.qq-notice::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  transform: skewX(-12deg);
+  background: linear-gradient(100deg, rgba(6, 10, 24, 0.94), rgba(16, 40, 96, 0.92));
+  border: 1px solid rgba(var(--cyan-rgb), 0.65);
+  box-shadow: 0 calc(var(--u) * 6) calc(var(--u) * 24) rgba(0, 0, 0, 0.55), 0 0 calc(var(--u) * 22) rgba(var(--cyan-rgb), 0.3);
+}
+.qq-notice .qq-ico { width: 1.4em; height: 1.4em; color: var(--cyan); }
+.qq-notice.qq-error { color: #ffe1e8; }
+.qq-notice.qq-error::before { background: linear-gradient(100deg, rgba(40, 6, 14, 0.95), rgba(112, 14, 36, 0.93)); border-color: rgba(255, 61, 127, 0.8); box-shadow: 0 calc(var(--u) * 6) calc(var(--u) * 24) rgba(0, 0, 0, 0.55), 0 0 calc(var(--u) * 24) rgba(255, 30, 64, 0.45); }
+.qq-notice.qq-error .qq-ico { color: #ff6a8a; }
+
 /* ---------------------------------------------------------------- 竖屏提示 */
 .qq-rotate { display: none; }
 @media (orientation: portrait) and (max-width: 640px) {
