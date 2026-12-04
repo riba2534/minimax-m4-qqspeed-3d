@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import type { Track, TrackFrame } from '../../../sim/track';
 import type { Quality } from '../../../sim/types';
 import type { Bag } from './terrain';
+import { ARCH_EXTRA, ARCH_H } from './tunnel';
 
 /**
  * 天空里的东西：极光帘、飘雪、熔岩一侧的火星。
@@ -73,6 +75,9 @@ const CURTAINS: Curtain[] = [
   { a0: 25, a1: 168, radius: 1750, y0: 430, y1: 980, low: 0x3d7cff, high: 0x9a4cff, gain: 0.6, seed: 11.9 },
 ];
 
+/** 冰洞中心线的采样点数：粒子着色器按这条折线判断雪花是不是落在洞里 */
+const TUNNEL_PTS = 8;
+
 const PARTICLE_VERT = /* glsl */ `
 attribute float aSeed;
 uniform float uTime;
@@ -82,8 +87,30 @@ uniform float uScale;
 uniform float uSplit;
 uniform vec3 uBox;
 uniform vec3 uCam;
+uniform vec3 uTunnel[${TUNNEL_PTS}];
+uniform vec2 uTunnelSize;
 varying float vAlpha;
 varying float vLife;
+
+// 洞里不下雪：粒子自己落在冰洞里（中心线折线附近、拱顶以下）就隐藏。
+// 按粒子自己的位置判断，而不是按相机位置整体淡出——
+// 这样从洞外看进洞口时洞里也没有雪，进出洞时也不会整体闪一下。
+float outsideCave(vec3 world) {
+  float hide = 0.0;
+  for (int i = 0; i < ${TUNNEL_PTS - 1}; i++) {
+    vec3 a = uTunnel[i];
+    vec3 b = uTunnel[i + 1];
+    vec2 ab = b.xz - a.xz;
+    vec2 ap = world.xz - a.xz;
+    float t = dot(ap, ab) / max(dot(ab, ab), 1e-4);
+    // 只管落在两段之间的粒子：洞口外侧（t 出了 0..1）照常下雪
+    if (t > 0.0 && t < 1.0 && world.y < mix(a.y, b.y, t) + uTunnelSize.y + 1.0) {
+      hide = max(hide, 1.0 - smoothstep(uTunnelSize.x + 0.5, uTunnelSize.x + 3.0, length(ap - ab * t)));
+    }
+  }
+  return 1.0 - hide;
+}
+
 void main() {
   vec3 p = position;
   float sp = 0.6 + 0.8 * aSeed;
@@ -102,7 +129,7 @@ void main() {
   float near = smoothstep(1.5, 6.0, -mv.z);
   float far = 1.0 - smoothstep(uBox.x * 0.32, uBox.x * 0.5, length(rel.xz));
   float flick = uRise > 0.0 ? 0.55 + 0.45 * sin(uTime * (5.0 + 6.0 * aSeed) + aSeed * 90.0) : 1.0;
-  vAlpha = mask * near * far * flick;
+  vAlpha = mask * near * far * flick * outsideCave(world);
   vLife = aSeed;
 }`;
 
@@ -216,7 +243,7 @@ function buildCurtain(c: Curtain, bag: Bag): THREE.Mesh {
   return mesh;
 }
 
-function buildParticles(count: number, box: THREE.Vector3, rise: number, size: number, color: THREE.Color, additive: boolean, split: number, bag: Bag): THREE.Points {
+function buildParticles(count: number, box: THREE.Vector3, rise: number, size: number, color: THREE.Color, additive: boolean, split: number, tunnel: THREE.Vector3[], tunnelSize: THREE.Vector2, bag: Bag): THREE.Points {
   const pos = new Float32Array(count * 3);
   const seed = new Float32Array(count);
   let s = 1234567;
@@ -241,6 +268,8 @@ function buildParticles(count: number, box: THREE.Vector3, rise: number, size: n
     uSplit: { value: split },
     uBox: { value: box },
     uCam: { value: new THREE.Vector3() },
+    uTunnel: { value: tunnel },
+    uTunnelSize: { value: tunnelSize },
     uColor: { value: color },
   };
   const mat = bag.own(
@@ -300,17 +329,34 @@ export function buildSteam(spots: THREE.Vector3[], bag: Bag): THREE.Points {
   return pts;
 }
 
-export function buildSky(quality: Quality, bag: Bag, split: number): Sky {
+/** 冰洞中心线上等距取点（路面高度），没有隧道时全部放到远处，着色器里自然不会命中 */
+function tunnelLine(track: Track): { pts: THREE.Vector3[]; size: THREE.Vector2 } {
+  const pts = Array.from({ length: TUNNEL_PTS }, () => new THREE.Vector3(0, -1e4, 0));
+  const size = new THREE.Vector2(0, 0);
+  const feat = track.features.find((f) => f.type === 'tunnel');
+  if (feat && feat.type === 'tunnel') {
+    const f: TrackFrame = { s: 0, x: 0, y: 0, z: 0, tx: 0, tz: 1, rx: -1, rz: 0, slope: 0, hw: 8, curv: 0 };
+    for (let i = 0; i < TUNNEL_PTS; i++) {
+      track.frameAt(feat.s0 + ((feat.s1 - feat.s0) * i) / (TUNNEL_PTS - 1), f);
+      pts[i]!.set(f.x, f.y, f.z);
+    }
+    size.set(track.halfWidthAt((feat.s0 + feat.s1) / 2) + ARCH_EXTRA, ARCH_H);
+  }
+  return { pts, size };
+}
+
+export function buildSky(quality: Quality, bag: Bag, split: number, track: Track): Sky {
   const group = new THREE.Group();
   group.name = 'frostfire-sky';
   const aurora = new THREE.Group();
   for (const c of CURTAINS) aurora.add(buildCurtain(c, bag));
   group.add(aurora);
 
+  const tunnel = tunnelLine(track);
   const dense = quality !== 'low';
-  const snow = buildParticles(dense ? 1100 : 500, new THREE.Vector3(130, 56, 130), -5.5, 0.22, new THREE.Color(0.85, 0.93, 1), false, split, bag);
+  const snow = buildParticles(dense ? 1100 : 500, new THREE.Vector3(130, 56, 130), -5.5, 0.22, new THREE.Color(0.85, 0.93, 1), false, split, tunnel.pts, tunnel.size, bag);
   snow.name = 'snow';
-  const embers = buildParticles(dense ? 520 : 240, new THREE.Vector3(110, 40, 110), 3.2, 0.16, new THREE.Color(2.6, 1.15, 0.3), true, split, bag);
+  const embers = buildParticles(dense ? 520 : 240, new THREE.Vector3(110, 40, 110), 3.2, 0.16, new THREE.Color(2.6, 1.15, 0.3), true, split, tunnel.pts, tunnel.size, bag);
   embers.name = 'embers';
   group.add(snow, embers);
 
