@@ -24,7 +24,10 @@ import type { NetEvent, NetPose, NetStart, RoomInfo, RoomPlayer } from './types'
  *   { t: 'pong', c, now }                                  心跳应答
  *   { t: 'error', code, msg }                              操作被拒绝；code 见下
  *
- * error 的 code：ROOM_EXISTS ROOM_FULL NO_ROOM ALREADY_JOINED BAD_REQUEST NOT_HOST NOT_READY RACING
+ * error 的 code：ROOM_EXISTS ROOM_FULL NO_ROOM ALREADY_JOINED BAD_REQUEST NOT_HOST NOT_READY RACING ROOM_LIMIT
+ *
+ * 连接地址：/ws?room=<房间号>&cid=<本标签页的 32 位十六进制密钥>。
+ * 服务器用 cid 的 SHA-256 前 16 位当公开玩家 id：同一个 cid 断线重连后 id 不变、仍在比赛名单里。
  *
  * 另有 HTTP：GET /health → { ok, now, v }；GET /rooms → RoomInfo[]（按人数从多到少）。
  */
