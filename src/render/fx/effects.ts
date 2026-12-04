@@ -5,7 +5,6 @@ import type { ItemSystem } from '../../sim/items';
 import type { Racer } from '../../sim/racer';
 import { makeFrame, type Track, type TrackProjection } from '../../sim/track';
 import type { BoostKind, ItemId, Quality, RaceEvent, VehicleState } from '../../sim/types';
-import type { Effects } from '../effects';
 import { FRAME } from './atlas';
 import { Flames } from './flames';
 import { ItemProps } from './itemProps';
@@ -87,7 +86,11 @@ interface PendingFirework {
 const MAX_BOLTS = 6;
 const MAX_PENDING = 10;
 
-export class EffectsImpl implements Effects {
+/**
+ * 特效总管：漂移烟与火花、氮气尾焰、胎痕、落地尘、道具特效、加速带反馈。
+ * 全部粒子共用一个实例化网格；每帧不新建对象，同时存活粒子不超过 2500。
+ */
+export class EffectsImpl {
   readonly stats = { particles: 0 };
   private readonly scene: THREE.Scene;
   private readonly track: Track;

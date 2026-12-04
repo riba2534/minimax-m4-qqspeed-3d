@@ -22,10 +22,6 @@ const C = {
   blue: '#4d8dff',
 } as const;
 
-function lighten(hex: string, t: number): string {
-  return shade(hex, t);
-}
-
 /** 霓虹字：先叠两层带辉光的彩色字，再压一层偏白的字芯 */
 function neonText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color: string, font: string, blur = 14): void {
   ctx.font = font;
@@ -37,7 +33,7 @@ function neonText(ctx: CanvasRenderingContext2D, text: string, x: number, y: num
   ctx.fillText(text, x, y);
   ctx.fillText(text, x, y);
   ctx.shadowBlur = 0;
-  ctx.fillStyle = lighten(color, 0.7);
+  ctx.fillStyle = shade(color, 0.7);
   ctx.fillText(text, x, y);
 }
 
@@ -48,7 +44,7 @@ function neonStroke(ctx: CanvasRenderingContext2D, color: string, width: number,
   ctx.shadowBlur = blur;
   ctx.stroke();
   ctx.shadowBlur = 0;
-  ctx.strokeStyle = lighten(color, 0.6);
+  ctx.strokeStyle = shade(color, 0.6);
   ctx.lineWidth = width * 0.45;
   ctx.stroke();
 }
@@ -265,7 +261,7 @@ export function signAtlas(): THREE.CanvasTexture {
       ctx.font = `700 21px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = lighten(d.color, 0.35);
+      ctx.fillStyle = shade(d.color, 0.35);
       ctx.shadowColor = d.color;
       ctx.shadowBlur = 8;
       // 英文副标题拉开字距
@@ -440,7 +436,7 @@ export function shopTexture(seed: number): THREE.CanvasTexture {
       ctx.shadowBlur = 8;
       ctx.strokeRect(x + 9, y + 7, 238, 28);
       ctx.shadowBlur = 0;
-      ctx.fillStyle = lighten(accent, 0.7);
+      ctx.fillStyle = shade(accent, 0.7);
       ctx.font = `900 19px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';

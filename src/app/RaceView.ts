@@ -6,7 +6,7 @@ import { Rng, hashString } from '../core/rng';
 import type { NetClient, NetEvent, NetPose } from '../net/types';
 import { CarVisual } from '../render/carVisual';
 import { ChaseCamera } from '../render/chaseCamera';
-import { createEffects, type Effects } from '../render/effects';
+import { EffectsImpl } from '../render/fx/effects';
 import type { Gfx } from '../render/gfx';
 import { applyTheme, type Environment } from '../render/sky';
 import { buildTrackVisual, type TrackVisual } from '../render/trackMesh';
@@ -38,7 +38,7 @@ export class RaceView {
 
   private visuals: CarVisual[] = [];
   private cam: ChaseCamera;
-  private effects: Effects;
+  private effects: EffectsImpl;
   private env: Environment;
   private trackVisual: TrackVisual;
   private scenery: SceneryHandle | void;
@@ -77,7 +77,7 @@ export class RaceView {
       rng: new Rng(hashString(def.id)),
       trackGroup: this.trackVisual.group,
     });
-    this.effects = createEffects({ scene, track, theme: def.theme, quality });
+    this.effects = new EffectsImpl(scene, track, quality);
 
     for (const r of this.race.racers) {
       const model = buildCarModel(r.spec, r.paint);
