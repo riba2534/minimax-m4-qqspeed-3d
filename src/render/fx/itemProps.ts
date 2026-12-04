@@ -363,6 +363,11 @@ export class ItemProps {
     }
   }
 
+  /** 把油渍贴图先传到显存：进比赛时调用 */
+  warmup(renderer: THREE.WebGLRenderer): void {
+    renderer.initTexture(this.oilTex);
+  }
+
   dispose(): void {
     this.boxes.geometry.dispose();
     (this.boxes.material as THREE.Material).dispose();

@@ -21,6 +21,13 @@ export interface EffectsContext {
 export interface Effects {
   /** 给一辆车挂上持续特效 */
   attachVehicle(id: number, model: CarModel, opts: { isPlayer: boolean }): void;
+  /** 一辆车离开比赛（联机玩家中途退出）：移除并释放它的特效 */
+  detachVehicle(id: number): void;
+  /**
+   * 预热：把所有贴图用 renderer.initTexture 传到显存，并预编译效果层的着色器。
+   * 在挂好车之后调用一次，之后第一次漂移 / 氮气 / 护盾不再卡顿。
+   */
+  warmup(renderer: THREE.WebGLRenderer): void;
   /** 每帧调用，读取各车状态 */
   update(dt: number, racers: readonly Racer[]): void;
   /** 一次性事件 */
