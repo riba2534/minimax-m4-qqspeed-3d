@@ -5,7 +5,7 @@ import type { TrackFeature, TrackPoint } from '../types';
  *
  * 行驶顺序（括号里是实测最小弯道半径）：
  *   起点直道（左侧是冰壁，右侧是熔岩河）→ T1 左转 → 连续 S 弯 → T2 急左（24 m）→ 冰洞（爬到 5 m 高的冰台）
- *   → T3 急左（22 m）→ 冰台飞坡 → 爬高架 1（从起点直道和熔岩河上方跨过）→ 桥头飞坡
+ *   → T3 急左（22 m）→ 冰台飞坡（3.8 m）→ 爬高架 1（从起点直道和熔岩河上方跨过）→ 桥上飞坡（3.5 m，落在下坡上）
  *   → T4 右转 → 熔岩直道 → H1 左发卡（26 m）→ 窄路 → H2 右发卡（25 m）→ 熔岩段高速 S → T5 急右（26 m）
  *   → 爬高架 2（跨过熔岩湖）→ T6 右转下桥 → 回到起点直道。
  *
@@ -53,9 +53,9 @@ export const LAYOUT_POINTS: TrackPoint[] = [
   { x: -143.2, z: -207.3, y: 1.95, hw: 8 }, // 36 eastA 1000–1173 m
   { x: -85.7, z: -207.3, y: 7.3, hw: 8 }, // 37 eastA 1000–1230 m
   { x: -28.2, z: -207.3, y: 9, hw: 8 }, // 38 eastA 1000–1288 m
-  { x: 29.3, z: -207.3, y: 9, hw: 8 }, // 39 eastA 1000–1345 m
-  { x: 86.8, z: -207.3, y: 5.07, hw: 8 }, // 40 eastA 1000–1403 m
-  { x: 144.3, z: -207.3, y: 0.26, hw: 8 }, // 41 eastA 1000–1460 m
+  { x: 29.3, z: -207.3, y: 6.79, hw: 8 }, // 39 eastA 1000–1345 m
+  { x: 86.8, z: -207.3, y: 1.81, hw: 8 }, // 40 eastA 1000–1403 m
+  { x: 144.3, z: -207.3, y: 0, hw: 8 }, // 41 eastA 1000–1460 m
   { x: 166.8, z: -201.3, y: 0, hw: 8 }, // 42 T4 1460–1484 m
   { x: 183.2, z: -184.8, y: 0, hw: 8 }, // 43 T4 1460–1507 m
   { x: 189.3, z: -162.3, y: 0, hw: 7.5 }, // 44 T4 1460–1531 m
@@ -107,8 +107,8 @@ export const LAYOUT_FEATURES: TrackFeature[] = [
   {type: 'boost',at: 33.386},
   {type: 'ramp',at: 34.08,len: 27,height: 3.8,drop: 5},
   {type: 'boost',at: 38.247},
-  {type: 'ramp',at: 39.216,len: 27,height: 3.8,drop: 5},
-  {type: 'itemRow',at: 45.611},
-  {type: 'boost',at: 71.337},
-  {type: 'itemRow',at: 63.578},
+  {type: 'ramp',at: 38.555,len: 28,height: 3.5,drop: 5},
+  {type: 'itemRow',at: 45.612},
+  {type: 'boost',at: 71.338},
+  {type: 'itemRow',at: 63.579},
 ];
