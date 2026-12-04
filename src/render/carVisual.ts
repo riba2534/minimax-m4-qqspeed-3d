@@ -59,14 +59,36 @@ export class CarVisual {
     }
   }
 
+  /** 本机模拟的车：在上一步和当前步之间插值 */
   update(st: VehicleState, alpha: number, dt: number, track: Track): void {
     const p = this.prev;
     const c = this.cur;
+    this.apply(st, lerp(p.x, c.x, alpha), lerp(p.y, c.y, alpha), lerp(p.z, c.z, alpha), lerpAngle(p.h, c.h, alpha), dt, track);
+  }
+
+  /** 联机远端车：位姿约 20 Hz 才到一次，朝最新位姿做指数平滑，画面才连贯 */
+  updateRemote(st: VehicleState, dt: number, track: Track): void {
     const root = this.model.root;
-    const x = lerp(p.x, c.x, alpha);
-    const y = lerp(p.y, c.y, alpha);
-    const z = lerp(p.z, c.z, alpha);
-    let h = lerpAngle(p.h, c.h, alpha);
+    if (!this.inited) {
+      this.inited = true;
+      this.apply(st, st.x, st.y, st.z, st.heading, dt, track);
+      return;
+    }
+    const k = 1 - Math.exp(-16 * dt);
+    const p = root.position;
+    this.apply(
+      st,
+      p.x + (st.x - p.x) * k,
+      p.y + (st.y - p.y) * k,
+      p.z + (st.z - p.z) * k,
+      lerpAngle(root.rotation.y, st.heading, k),
+      dt,
+      track,
+    );
+  }
+
+  private apply(st: VehicleState, x: number, y: number, z: number, h: number, dt: number, track: Track): void {
+    const root = this.model.root;
     root.position.set(x, y, z);
 
     // 被击中：车身左右甩
@@ -93,7 +115,7 @@ export class CarVisual {
     this.model.animate?.(st.speed, st.steer, dt);
   }
 
-  /** 立刻对齐到当前物理状态（开局、复位时用） */
+  /** 立刻对齐到当前物理状态（开局、复位时） */
   snap(): void {
     this.prev.x = this.cur.x;
     this.prev.y = this.cur.y;

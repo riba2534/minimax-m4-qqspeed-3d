@@ -10,6 +10,8 @@ export interface RaceContext {
   /** 比赛时钟，出发后才走 */
   readonly time: number;
   readonly phase: RacePhase;
+  /** 联机比赛：AI 不做橡皮筋、不躲人、不和人碰撞，各客户端算出来的 AI 走位才一致 */
+  readonly online: boolean;
   readonly racers: readonly Racer[];
   readonly rng: Rng;
   emit(ev: RaceEvent): void;

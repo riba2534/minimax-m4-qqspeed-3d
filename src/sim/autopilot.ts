@@ -102,6 +102,7 @@ export class AutoPilot {
     let want = track.lineD[i]! * 0.85 + this.lane + Math.sin(race.clock * 0.35 + this.wob) * 0.8;
     for (const o of race.racers) {
       if (o.id === selfId) continue;
+      if (race.online && o.kind !== 'ai') continue;
       const os = o.state;
       const gap = mod(os.s - s + L / 2, L) - L / 2;
       if (gap > -3 && gap < 22 && os.speed < v + 2) {

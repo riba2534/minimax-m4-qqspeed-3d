@@ -12,8 +12,12 @@ export interface RaceConfig {
   track: Track;
   mode: GameMode;
   laps: number;
-  /** 第一个 kind 为 player 的条目是本机玩家，其余按顺序排在前面发车 */
+  /** 单机：第一个 kind 为 player 的条目是本机玩家，其余按顺序排在前面发车 */
   racers: RacerSetup[];
+  /** 联机：保持传入顺序发车，所有客户端的排位才一致 */
+  keepOrder?: boolean;
+  /** 联机：AI 只和 AI 互动，各客户端算出来的 AI 走位才一致 */
+  online?: boolean;
   seed?: number;
 }
 
@@ -25,6 +29,7 @@ export class Race implements RaceContext {
   readonly track: Track;
   readonly mode: GameMode;
   readonly totalLaps: number;
+  readonly online: boolean;
   readonly racers: Racer[] = [];
   readonly player: PlayerVehicle | null;
   readonly items: ItemSystem;
@@ -49,11 +54,12 @@ export class Race implements RaceContext {
     this.track = cfg.track;
     this.mode = cfg.mode;
     this.totalLaps = Math.max(1, cfg.laps);
+    this.online = cfg.online ?? false;
     this.rng = new Rng(cfg.seed ?? 20261204);
 
     const playerSetup = cfg.racers.find((r) => r.kind === 'player');
     const others = cfg.racers.filter((r) => r.kind !== 'player');
-    const ordered = playerSetup ? [...others, playerSetup] : others;
+    const ordered = playerSetup && !cfg.keepOrder ? [...others, playerSetup] : cfg.racers;
     let player: PlayerVehicle | null = null;
     ordered.forEach((s, id) => {
       let r: Racer;
@@ -78,6 +84,15 @@ export class Race implements RaceContext {
 
   emit(ev: RaceEvent): void {
     this.events.push(ev);
+  }
+
+  /** 把一辆车移出比赛（联机时有人退出了房间）。本机玩家不能移出。 */
+  removeRacer(id: number): boolean {
+    const i = this.racers.findIndex((r) => r.id === id);
+    if (i < 0 || this.racers[i]!.kind === 'player') return false;
+    this.racers.splice(i, 1);
+    this.prevS.splice(i, 1);
+    return true;
   }
 
   /** 取走自上次调用以来累积的事件 */
@@ -127,7 +142,7 @@ export class Race implements RaceContext {
     if (p && wantItem && this.mode === 'item') this.items.use(p);
 
     // 橡皮筋：AI 领先玩家太多就放慢，落后太多就追一追
-    if (p) {
+    if (p && !this.online) {
       for (const r of this.racers) {
         if (r.kind !== 'ai') continue;
         const gap = r.state.progress - p.state.progress;
@@ -147,6 +162,7 @@ export class Race implements RaceContext {
         const b = rs[j]!;
         if (a.kind === 'ai' && b.kind === 'ai') continue;
         if (a.kind === 'remote' && b.kind === 'remote') continue;
+        if (this.online && (a.kind === 'ai' || b.kind === 'ai')) continue;
         const as = a.state;
         const bs = b.state;
         const dx = bs.x - as.x;
