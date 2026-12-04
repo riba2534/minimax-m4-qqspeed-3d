@@ -289,7 +289,9 @@ export class Particles {
       i = this.victim;
       this.victim = (this.victim + 1) % POOL_SIZE;
     }
-    this.hi = POOL_SIZE - this.freeCount;
+    // hi 是「用到的最大槽位号 + 1」。空闲栈后进先出，新粒子可能落在任意下标，
+    // 不能用「池大小 - 空闲数」推算，否则会把还活着的粒子排除在模拟之外
+    this.hi = Math.max(this.hi, i + 1);
     this.px[i] = s.x;
     this.py[i] = s.y;
     this.pz[i] = s.z;
@@ -401,11 +403,18 @@ export class Particles {
       data[o + 16] = this.soft[i]!;
       n++;
     }
+    // 顶部已经死掉的槽位回收掉：hi 以上的槽位一定不在存活范围里
+    while (this.hi > 0 && this.life[this.hi - 1]! <= 0) this.hi--;
     this.freeCount = freeN;
     this.cursor = n;
     this.imm = 0;
     this.alive = n + this.pending;
     this.pending = 0;
+  }
+
+  /** 把图集先传到显存：进比赛时调用，第一次出粒子就不用当场上传 */
+  warmup(renderer: THREE.WebGLRenderer): void {
+    renderer.initTexture(this.atlas);
   }
 
   private slot(): number {
