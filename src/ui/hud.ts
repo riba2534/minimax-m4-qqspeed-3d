@@ -502,7 +502,8 @@ export class Hud {
         if (ev.racer === me) this.float(BOOST_FLOAT.drift!);
         break;
       case 'lap':
-        if (ev.racer === me) {
+        // 跑完最后一圈时 sim 会同时发 lap 和 finish：那一圈交给完赛横幅，不再弹「最后一圈」
+        if (ev.racer === me && ev.lap < s.totalLaps) {
           const last = ev.lap + 1 >= s.totalLaps;
           this.showBanner(last ? '最后一圈' : `第 ${ev.lap + 1} 圈`, fmtTime(ev.lapTime), ev.best);
         }
