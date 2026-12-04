@@ -10,10 +10,6 @@ export type CapMat = string | ((x: number, y: number) => string | null);
 
 export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 export const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
-export const smooth = (t: number): number => {
-  const c = clamp(t, 0, 1);
-  return c * c * (3 - 2 * c);
-};
 export const mix3 = (a: P3, b: P3, t: number): P3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
 /** 分段线性剖面：keys 是 [z, 值]，区间外取端点值 */

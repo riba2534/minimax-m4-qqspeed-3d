@@ -140,13 +140,6 @@ export function polylineDist(x: number, z: number, pts: readonly (readonly [numb
   return best;
 }
 
-/** 沿折线的弧长（用于河面贴图等） */
-export function polylineLength(pts: readonly (readonly [number, number])[]): number {
-  let len = 0;
-  for (let i = 0; i + 1 < pts.length; i++) len += Math.hypot(pts[i + 1]![0] - pts[i]![0], pts[i + 1]![1] - pts[i]![1]);
-  return len;
-}
-
 // ---------------------------------------------------------------- 资源登记
 
 /** 场景里加进去的东西和它们占的资源，dispose 时一起清掉 */

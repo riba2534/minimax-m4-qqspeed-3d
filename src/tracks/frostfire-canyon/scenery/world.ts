@@ -10,8 +10,6 @@ import { vnoise } from '../../shared/noise';
  */
 
 export const LAVA_Y = -2.6;
-/** 谷底基准高度，和主题里的 ground.y 一致（桥墩从这里立起来） */
-export const VALLEY_Y = -3;
 
 export function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
