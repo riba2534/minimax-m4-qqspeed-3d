@@ -9,7 +9,8 @@
  *   /dev/net.html?name=小明             改昵称
  *
  * 页面挂好、第一次连接有了结果之后把 window.__ready 设为 true，配合 scripts/shot.mjs 截图。
- * window.__net 里有两个客户端和统计，window.__netLog 是事件日志，window.__netErrors 是未捕获的错误。
+ * window.__net 里有两个客户端和统计，drop() 可以掐掉当前连接模拟断线；
+ * window.__netLog 是事件日志，window.__netErrors 是未捕获的错误。
  */
 import { CAR_SPECS } from '../src/cars';
 import { createNetClient, sessionOf } from '../src/net';
@@ -20,6 +21,16 @@ import { TRACKS } from '../src/tracks';
 const q = new URLSearchParams(location.search);
 const testPose = q.get('test') === 'pose';
 const me = { name: q.get('name') ?? '测试车手', carId: 'thunder', paint: '#2f8cff' };
+
+// 记下客户端建过的每条连接，测试断线重连时用它把当前连接掐掉
+const openSockets: WebSocket[] = [];
+const NativeWebSocket = window.WebSocket;
+window.WebSocket = class extends NativeWebSocket {
+  constructor(url: string | URL, protocols?: string | string[]) {
+    super(url, protocols);
+    openSockets.push(this);
+  }
+};
 
 const errors: string[] = [];
 window.addEventListener('error', (e) => errors.push(`error: ${e.message}`));
@@ -263,6 +274,12 @@ Object.assign(window, {
       return b?.net ?? null;
     },
     stats: () => ({ a: a.stats, b: b?.stats ?? null }),
+    /** 掐掉最近一条连接，模拟网络抖动（客户端会自己重连） */
+    drop: () => {
+      const ws = openSockets.at(-1);
+      ws?.close();
+      return !!ws;
+    },
     log: logs,
   },
   __netLog: logs,

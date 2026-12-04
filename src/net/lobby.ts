@@ -48,6 +48,8 @@ export interface LobbyActions {
 }
 
 const STYLE_ID = 'net-lobby-style';
+/** 房间列表两次刷新之间至少隔这么久 */
+const REFRESH_MIN_MS = 2000;
 
 const CSS = `
 .nl-root{--a:#19e3ff;--b:#ff3d81;--g:#ffc531;--ok:#3dff9a;--bad:#ff4d5e;--panel:rgba(12,18,36,.9);--line:rgba(110,150,255,.24);--text:#eaf2ff;--dim:#8ea2c8;
@@ -221,6 +223,8 @@ export function createLobby(container: HTMLElement, net: NetClient, actions: Lob
   let lastNoticeSeq = 0;
   let renderedChat = 0;
   let refreshing = false;
+  let lastRefreshAt = -Infinity;
+  let refreshTimer: ReturnType<typeof setTimeout> | 0 = 0;
   let fillAI = 0;
   let fillTouched = false;
   let toastTimer: ReturnType<typeof setTimeout> | 0 = 0;
@@ -569,8 +573,20 @@ export function createLobby(container: HTMLElement, net: NetClient, actions: Lob
 
   // ---- 操作
 
+  /** 刷房间列表。最多每 2 秒一次；冷却期里又有人要刷就合并成冷却结束后的一次 */
   function refresh(): void {
     if (state.status !== 'open') return;
+    const wait = lastRefreshAt + REFRESH_MIN_MS - performance.now();
+    if (wait > 0) {
+      if (!refreshTimer) {
+        refreshTimer = setTimeout(() => {
+          refreshTimer = 0;
+          refresh();
+        }, wait);
+      }
+      return;
+    }
+    lastRefreshAt = performance.now();
     refreshing = true;
     renderStatus();
     net.listRooms();
@@ -730,6 +746,7 @@ export function createLobby(container: HTMLElement, net: NetClient, actions: Lob
       if (poll) clearInterval(poll);
       clearInterval(autoRefresh);
       if (toastTimer) clearTimeout(toastTimer);
+      if (refreshTimer) clearTimeout(refreshTimer);
       root.removeEventListener('click', onClick);
       root.removeEventListener('mouseover', onOver);
       nickInput.removeEventListener('change', onNickChange);
