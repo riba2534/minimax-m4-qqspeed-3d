@@ -182,14 +182,17 @@ export function buildStartArea(p: Placer, kit: Kit, low: boolean): void {
     const off = (tiers - 1 - k) * 1.6 + 1.2;
     parts.push(box(len, h, 1.6, f.x + f.rx * (f.hw + 7.4 + off), base + h / 2, f.z + f.rz * (f.hw + 7.4 + off), k % 2 === 0 ? 0xcfc6b8 : 0xbdb4a6));
   }
+  // 立柱顶在 9.9 m：顶棚后高前低，在后排立柱那一线比中心高 0.44 m，柱顶正好接上顶棚底面
   for (let k = -3; k <= 3; k++) {
     const t = (k / 3) * (len / 2 - 1);
-    parts.push(box(0.35, 9.6, 0.35, f.x + f.tx * t + f.rx * (f.hw + 7.4 + tiers * 1.6 + 0.4), base + 4.8, f.z + f.tz * t + f.rz * (f.hw + 7.4 + tiers * 1.6 + 0.4), 0x2b3440));
+    parts.push(box(0.35, 9.9, 0.35, f.x + f.tx * t + f.rx * (f.hw + 7.4 + tiers * 1.6 + 0.4), base + 4.95, f.z + f.tz * t + f.rz * (f.hw + 7.4 + tiers * 1.6 + 0.4), 0x2b3440));
   }
   const canopy = new THREE.BoxGeometry(len + 3, 0.3, tiers * 1.6 + 3.5);
+  // 绕长边（本地 x）先倾斜：本地 +z 那一侧高
   canopy.rotateX(-0.1);
   canopy.translate(0, base + 9.6, 0);
-  canopy.rotateY(Math.atan2(f.tx, f.tz));
+  // 本地 +x（长边）对准赛道方向、本地 +z 对准右侧：顶棚沿赛道铺开，前低后高的那一面朝路
+  canopy.rotateY(Math.atan2(-f.tz, f.tx));
   canopy.translate(f.x + f.rx * (f.hw + 7.4 + tiers * 0.8 + 0.8), 0, f.z + f.rz * (f.hw + 7.4 + tiers * 0.8 + 0.8));
   parts.push(tint(canopy, 0x1f8a96));
   const standGeo = kit.own(mergeGeometries(parts));

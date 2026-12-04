@@ -1,4 +1,8 @@
-/** 通用数学工具。约定：角度用弧度，长度用米，时间用秒。 */
+/**
+ * 通用数学工具。约定：角度用弧度，长度用米，时间用秒。
+ * 朝向（全项目统一）：forward = (sin h, cos h)、right = (-cos h, sin h)（x, z 分量），
+ * h 增大 = 向左转，h 减小 = 向右转。
+ */
 
 export const TAU = Math.PI * 2;
 export const DEG = Math.PI / 180;
@@ -50,27 +54,4 @@ export function angleDiff(a: number, b: number): number {
 
 export function lerpAngle(a: number, b: number, t: number): number {
   return a + angleDiff(b, a) * t;
-}
-
-export function remap(v: number, a: number, b: number, c: number, d: number): number {
-  return lerp(c, d, clamp(invLerp(a, b, v), 0, 1));
-}
-
-/**
- * 朝向约定（全项目统一）：
- *   forward = (sin h, cos h)  （x, z 分量）
- *   right   = (-cos h, sin h)
- *   h 增大 = 向左转，h 减小 = 向右转。
- */
-export function fwdX(h: number): number {
-  return Math.sin(h);
-}
-export function fwdZ(h: number): number {
-  return Math.cos(h);
-}
-export function rightX(h: number): number {
-  return -Math.cos(h);
-}
-export function rightZ(h: number): number {
-  return Math.sin(h);
 }

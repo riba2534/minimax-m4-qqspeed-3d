@@ -12,15 +12,6 @@ export const ITEM_NAMES: Record<ItemId, string> = {
   fog: '迷雾',
 };
 
-export const ITEM_DESC: Record<ItemId, string> = {
-  missile: '锁定前一名，命中后打转',
-  shield: '挡下一次攻击',
-  oil: '丢在身后，碾到的车打转',
-  lightning: '让前面所有车减速',
-  magnet: '短时间加速',
-  fog: '让前一名眼前起雾',
-};
-
 /** 排名越靠后，越容易拿到进攻型道具：[领先, 中游, 落后] 三档权重 */
 const WEIGHTS: Record<ItemId, [number, number, number]> = {
   missile: [1, 3, 3],

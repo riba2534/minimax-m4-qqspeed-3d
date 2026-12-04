@@ -72,6 +72,8 @@ class PathBuilder {
 
   /** 直线。每 95 m 左右放一个控制点，保证长直道真的是直的。 */
   straight(len: number, y1: number, hw: number = this.hw): this {
+    // 负长度会让走线器倒着走：控制点会被当成多余的丢掉，累计弧长却已经乱了
+    if (!(len > 0)) throw new Error(`直线长度必须为正：${len}`);
     const n = Math.max(1, Math.round(len / 95));
     const p0 = this.pts[this.pts.length - 1]!;
     for (let k = 1; k <= n; k++) {
@@ -165,7 +167,7 @@ function build(): { points: TrackPoint[]; features: TrackFeature[]; total: numbe
   }
 
   // ---- 回到起点线：最后一段露天滨海直道
-  const last = L.start.x - (st.westX + st.legLen);
+  const last = st.westX + st.legLen - L.start.x;
   p.straight(last, L.seasideY, L.seasideHw);
   // 走线器最后落回起点，起点这个控制点不能重复
   p.pts.pop();

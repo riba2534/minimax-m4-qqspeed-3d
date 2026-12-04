@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { canvasTexture } from '../../../render/textures';
 import type { Quality } from '../../../sim/types';
-import { FROZEN_LAKE, LAVA_Y, World, fbm, fireSide, lerp, riverX, smoothstep, vnoise } from './world';
+import { vnoise } from '../../shared/noise';
+import { FROZEN_LAKE, LAVA_Y, World, fbm, fireSide, lerp, riverX, smoothstep } from './world';
 
 /** 记下自己创建的几何体 / 材质 / 贴图，dispose 时一起释放。 */
 export class Bag {

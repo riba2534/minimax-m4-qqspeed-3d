@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Track } from '../../../sim/track';
+import { vnoise } from '../../shared/noise';
 
 export const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -7,28 +8,6 @@ export const smoothstep = (e0: number, e1: number, x: number): number => {
   const t = clamp((x - e0) / (e1 - e0), 0, 1);
   return t * t * (3 - 2 * t);
 };
-
-/** 整数格点哈希 → [0, 1) */
-export function hash2(ix: number, iz: number): number {
-  let h = Math.imul(ix | 0, 374761393) + Math.imul(iz | 0, 668265263);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
-/** 二维值噪声，输出 [0, 1] */
-export function vnoise(x: number, z: number): number {
-  const ix = Math.floor(x);
-  const iz = Math.floor(z);
-  let fx = x - ix;
-  let fz = z - iz;
-  fx = fx * fx * (3 - 2 * fx);
-  fz = fz * fz * (3 - 2 * fz);
-  const a = hash2(ix, iz);
-  const b = hash2(ix + 1, iz);
-  const c = hash2(ix, iz + 1);
-  const d = hash2(ix + 1, iz + 1);
-  return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
-}
 
 export function fbm(x: number, z: number, octaves = 4): number {
   let amp = 0.5;
@@ -193,6 +172,66 @@ export function trs(x: number, y: number, z: number, ry = 0, sx = 1, sy = sx, sz
   _e.set(rx, ry, rz, 'YXZ');
   _q.setFromEuler(_e);
   return new THREE.Matrix4().compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz));
+}
+
+/**
+ * 把一张规则网格（xs × zs 个顶点）按 block × block 格切成若干块，每块一个 Mesh、各带包围球，
+ * three 的视锥裁剪才会生效。所有块共用同一份顶点缓冲（只各有一份索引），GPU 上还是一份数据。
+ * keep 返回 false 的格子不建（地形沉在海面下的、海面被陆地盖住的），整块都没有格子就不建这个块。
+ */
+export function chunkGrid(
+  kit: Kit,
+  name: string,
+  xs: number[],
+  zs: number[],
+  yAt: (i: number, j: number) => number,
+  attrs: Record<string, THREE.BufferAttribute>,
+  material: THREE.Material,
+  block: number,
+  keep: (i: number, j: number) => boolean,
+): THREE.Mesh[] {
+  const nx = xs.length;
+  const nz = zs.length;
+  const meshes: THREE.Mesh[] = [];
+  for (let bj = 0; bj < nz - 1; bj += block) {
+    for (let bi = 0; bi < nx - 1; bi += block) {
+      const i1 = Math.min(bi + block, nx - 1);
+      const j1 = Math.min(bj + block, nz - 1);
+      const idx: number[] = [];
+      let y0 = Infinity;
+      let y1 = -Infinity;
+      for (let j = bj; j <= j1; j++) {
+        for (let i = bi; i <= i1; i++) {
+          const y = yAt(i, j);
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+      }
+      for (let j = bj; j < j1; j++) {
+        for (let i = bi; i < i1; i++) {
+          if (!keep(i, j)) continue;
+          const a = j * nx + i;
+          const b = a + 1;
+          const d = a + nx;
+          const e = d + 1;
+          idx.push(a, d, b, b, d, e);
+        }
+      }
+      if (idx.length === 0) continue;
+      const geo = kit.own(new THREE.BufferGeometry());
+      for (const key in attrs) geo.setAttribute(key, attrs[key]!);
+      geo.setIndex(idx);
+      const box = new THREE.Box3(new THREE.Vector3(xs[bi]!, y0, zs[bj]!), new THREE.Vector3(xs[i1]!, y1, zs[j1]!));
+      geo.boundingBox = box;
+      // 顶点着色器里可能有几十厘米的起伏，包围球放大 1 m 留余量
+      geo.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      geo.boundingSphere.radius += 1;
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.name = name;
+      meshes.push(mesh);
+    }
+  }
+  return meshes;
 }
 
 /** 坐标轴：core 段密、island 段稍疏、往外按 growth 倍放大到 far（地形和海面共用） */

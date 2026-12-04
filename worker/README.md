@@ -28,6 +28,8 @@ pnpm exec wrangler deploy                 # 在本目录（worker/）下跑
 | `wrangler.toml` | Worker 配置和 Durable Object 绑定 |
 | `test.mjs` | 协议冒烟测试 |
 
-- 一个 `RoomDO` 实例 = 一个房间。客户端连 `/ws?room=<房间号>`，连上后发 `create` / `join` 报文。
+- 一个 `RoomDO` 实例 = 一个房间。客户端连 `/ws?room=<房间号>&cid=<本标签页的密钥>`，连上后发 `create` / `join` 报文。
+  公开玩家 id 由 cid 算出：同一个 cid 断线重连后还是同一个人。
+- 玩家断线后保留身份 30 秒（房主也先不移交）；未加入的连接最多 6 条，10 秒不加入就关掉。
 - `LobbyDO` 是单例，SQLite 里只存房间号；列房间时逐个向房间要最新状态，房间没了就删掉。
 - WebSocket 用休眠 API：没有消息时实例不占内存，状态从存储和连接附件里重建。

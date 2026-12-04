@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import type { Track, TrackFrame } from '../../../sim/track';
+import { makeFrame, type Track } from '../../../sim/track';
 import type { Quality } from '../../../sim/types';
+import { hash2 } from '../../shared/noise';
 import { STACK } from '../layout';
 import { THEME } from '../theme';
-import { TrackIndex, axis2, clamp, fbm, hash2, lerp, smoothstep, type Kit, type Nearest } from './util';
+import { TrackIndex, axis2, chunkGrid, clamp, fbm, lerp, smoothstep, type Kit, type Nearest } from './util';
 
 /**
  * 地形：整条赛道在一座小岛上。高度场 = 解析的「岛」+ 贴着赛道走廊的修正。
@@ -278,7 +279,6 @@ export interface Roof {
 }
 
 export interface Terrain {
-  mesh: THREE.Mesh;
   /** 网格上双线性插值的地表高度（给物件落位用） */
   sample(x: number, z: number): number;
   /** 0..1：这里的地面是否落在别处地形的阴影里（烘焙的落日长影） */
@@ -290,8 +290,6 @@ export interface Terrain {
   /** 洞顶片在弧长 s、横向偏移 d 处的顶面高度（洞门墙的顶边要和它对齐） */
   roofTop(s: number, d: number): number;
 }
-
-const makeFrame = (): TrackFrame => ({ s: 0, x: 0, y: 0, z: 0, tx: 0, tz: 1, rx: -1, rz: 0, slope: 0, hw: 8, curv: 0 });
 
 export function buildTerrain(track: Track, index: TrackIndex, quality: Quality, kit: Kit): Terrain {
   const step = quality === 'low' ? 5 : 3.5;
@@ -463,12 +461,11 @@ export function buildTerrain(track: Track, index: TrackIndex, quality: Quality, 
     return S[find(zs, z) * nx + find(xs, x)]!;
   };
 
-  // ---- 网格：主高度场 + 洞顶片（同一个网格、同一种材质）
+  // ---- 网格：主高度场（按 48 × 48 格切块，让视锥裁剪生效）+ 洞顶片
   const pos: number[] = [];
   const nor: number[] = [];
   const col: number[] = [];
   const uv: number[] = [];
-  const idx: number[] = [];
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
       const k = j * nx + i;
@@ -489,17 +486,36 @@ export function buildTerrain(track: Track, index: TrackIndex, quality: Quality, 
       col.push(c.r, c.g, c.b);
     }
   }
-  for (let j = 0; j < nz - 1; j++) {
-    for (let i = 0; i < nx - 1; i++) {
-      const a = j * nx + i;
-      const b = a + 1;
-      const d = a + nx;
-      const e = d + 1;
-      idx.push(a, d, b, b, d, e);
-    }
+  const detail = kit.own(detailTexture(256));
+  const mat = kit.own(new THREE.MeshStandardMaterial({ vertexColors: true, map: detail, roughness: 0.96, metalness: 0 }));
+  for (const mesh of chunkGrid(
+    kit,
+    'terrain',
+    xs,
+    zs,
+    (i, j) => H[j * nx + i]!,
+    {
+      position: new THREE.Float32BufferAttribute(pos, 3),
+      normal: new THREE.Float32BufferAttribute(nor, 3),
+      color: new THREE.Float32BufferAttribute(col, 3),
+      uv: new THREE.Float32BufferAttribute(uv, 2),
+    },
+    mat,
+    48,
+    // 四个角都沉在海面下 1.2 m 的格子不建：海面不透明，永远看不到
+    (i, j) => Math.max(H[j * nx + i]!, H[j * nx + i + 1]!, H[(j + 1) * nx + i]!, H[(j + 1) * nx + i + 1]!) > -1.2,
+  )) {
+    mesh.receiveShadow = true;
+    kit.add(mesh);
   }
+  // 洞顶片：单独一个小网格
+  const rpos: number[] = [];
+  const rnor: number[] = [];
+  const rcol: number[] = [];
+  const ruv: number[] = [];
+  const ridx: number[] = [];
   if (roof) {
-    const base = pos.length / 3;
+    const base = 0;
     const rows = Math.ceil((roof.s1 - roof.s0) / 4);
     const ncol = roof.cols + 1;
     for (let k = 0; k <= rows; k++) {
@@ -514,11 +530,11 @@ export function buildTerrain(track: Track, index: TrackIndex, quality: Quality, 
         const gz = (landInfo(x, z + 1.5, info).h - landInfo(x, z - 1.5, info).h) / 3;
         const up = 1 / Math.hypot(gx, 1, gz);
         landInfo(x, z, info);
-        pos.push(x, h, z);
-        nor.push(-gx * up, up, -gz * up);
-        uv.push(x / 19, z / 19);
+        rpos.push(x, h, z);
+        rnor.push(-gx * up, up, -gz * up);
+        ruv.push(x / 19, z / 19);
         const c = surfaceColor(x, z, h, info.u, up, info.town, info.peak, shadowAt(x, z));
-        col.push(c.r, c.g, c.b);
+        rcol.push(c.r, c.g, c.b);
       }
     }
     for (let k = 0; k < rows; k++) {
@@ -528,23 +544,21 @@ export function buildTerrain(track: Track, index: TrackIndex, quality: Quality, 
         const d = a + 1;
         const e = b + 1;
         // 这里的行是 s（前进方向）、列是 d（右手方向）：(d - a) × (b - a) = 右 × 前 = 上
-        idx.push(a, d, b, b, d, e);
+        ridx.push(a, d, b, b, d, e);
       }
     }
+    const rgeo = kit.own(new THREE.BufferGeometry());
+    rgeo.setAttribute('position', new THREE.Float32BufferAttribute(rpos, 3));
+    rgeo.setAttribute('normal', new THREE.Float32BufferAttribute(rnor, 3));
+    rgeo.setAttribute('color', new THREE.Float32BufferAttribute(rcol, 3));
+    rgeo.setAttribute('uv', new THREE.Float32BufferAttribute(ruv, 2));
+    rgeo.setIndex(ridx);
+    rgeo.computeBoundingSphere();
+    const rmesh = new THREE.Mesh(rgeo, mat);
+    rmesh.name = 'terrain-roof';
+    rmesh.receiveShadow = true;
+    kit.add(rmesh);
   }
-  const geo = kit.own(new THREE.BufferGeometry());
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.setIndex(idx);
-  geo.computeBoundingSphere();
-  const detail = kit.own(detailTexture(256));
-  const mat = kit.own(new THREE.MeshStandardMaterial({ vertexColors: true, map: detail, roughness: 0.96, metalness: 0 }));
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'terrain';
-  mesh.receiveShadow = true;
-  kit.add(mesh);
 
   // ---- 投影替身：整块地形 23 万三角形全投一遍影子太浪费，只让赛道两侧 32 m 内的网格和洞顶去投。
   // 替身自己不可见（不写颜色也不写深度），只在阴影贴图里起作用；更远的影子已经烘焙进顶点色。
@@ -569,18 +583,20 @@ export function buildTerrain(track: Track, index: TrackIndex, quality: Quality, 
       }
     }
     if (roof) {
-      const base = nx * nz;
       const ncol = roof.cols + 1;
-      const rows = (pos.length / 3 - base) / ncol - 1;
+      const rows = rpos.length / 3 / ncol - 1;
+      const pushR = (i: number): void => {
+        pp.push(rpos[i * 3]!, rpos[i * 3 + 1]!, rpos[i * 3 + 2]!);
+      };
       for (let k = 0; k < rows; k++) {
         for (let j = 0; j < roof.cols; j++) {
-          const a = base + k * ncol + j;
-          push(a);
-          push(a + 1);
-          push(a + ncol);
-          push(a + ncol);
-          push(a + 1);
-          push(a + ncol + 1);
+          const a = k * ncol + j;
+          pushR(a);
+          pushR(a + 1);
+          pushR(a + ncol);
+          pushR(a + ncol);
+          pushR(a + 1);
+          pushR(a + ncol + 1);
         }
       }
     }
@@ -590,6 +606,11 @@ export function buildTerrain(track: Track, index: TrackIndex, quality: Quality, 
     const proxy = new THREE.Mesh(proxyGeo, proxyMat);
     proxy.name = 'terrain-shadow-proxy';
     proxy.castShadow = true;
+    // 替身只在阴影贴图里起作用：主通道把绘制范围清零（顶点都不提交），进阴影通道时再放开
+    proxy.onBeforeRender = (): void => proxyGeo.setDrawRange(0, 0);
+    proxy.onBeforeShadow = (): void => proxyGeo.setDrawRange(0, Infinity);
+    proxy.onAfterShadow = (): void => proxyGeo.setDrawRange(0, 0);
+    proxyGeo.setDrawRange(0, 0);
     kit.add(proxy);
   }
 
@@ -610,5 +631,5 @@ export function buildTerrain(track: Track, index: TrackIndex, quality: Quality, 
   landTex.minFilter = THREE.LinearFilter;
   landTex.needsUpdate = true;
 
-  return { mesh, sample, shadowAt, landTex, landRect: rect, roof, roofTop };
+  return { sample, shadowAt, landTex, landRect: rect, roof, roofTop };
 }

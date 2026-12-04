@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, mod, smoothstep } from '../../../core/math';
 import type { Track } from '../../../sim/track';
+import { vnoise } from '../../shared/noise';
 
 /** 赛道中心线最近点查询结果 */
 export interface Near {
@@ -109,27 +110,6 @@ export class TrackIndex {
 
 // ---------------------------------------------------------------- 噪声
 
-function hash2(ix: number, iz: number): number {
-  let h = (Math.imul(ix, 374761393) + Math.imul(iz, 668265263)) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
-/** 二维值噪声，0..1 */
-export function vnoise(x: number, z: number): number {
-  const ix = Math.floor(x);
-  const iz = Math.floor(z);
-  const fx = x - ix;
-  const fz = z - iz;
-  const ux = fx * fx * (3 - 2 * fx);
-  const uz = fz * fz * (3 - 2 * fz);
-  const a = hash2(ix, iz);
-  const b = hash2(ix + 1, iz);
-  const c = hash2(ix, iz + 1);
-  const d = hash2(ix + 1, iz + 1);
-  return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
-}
-
 /** 分形噪声，0..1 */
 export function fbm(x: number, z: number, octaves = 4): number {
   let amp = 0.5;
@@ -158,13 +138,6 @@ export function polylineDist(x: number, z: number, pts: readonly (readonly [numb
     if (d < best) best = d;
   }
   return best;
-}
-
-/** 沿折线的弧长（用于河面贴图等） */
-export function polylineLength(pts: readonly (readonly [number, number])[]): number {
-  let len = 0;
-  for (let i = 0; i + 1 < pts.length; i++) len += Math.hypot(pts[i + 1]![0] - pts[i]![0], pts[i + 1]![1] - pts[i]![1]);
-  return len;
 }
 
 // ---------------------------------------------------------------- 资源登记

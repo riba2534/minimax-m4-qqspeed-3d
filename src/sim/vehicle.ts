@@ -2,7 +2,7 @@ import { angleDiff, clamp, moveToward, wrapAngle } from '../core/math';
 import { AutoPilot } from './autopilot';
 import { BOOSTS, PHYS, integrateVertical } from './physics';
 import type { RaceContext, Racer } from './racer';
-import type { Track, TrackFrame, TrackProjection } from './track';
+import { makeFrame, type Track, type TrackProjection } from './track';
 import {
   createVehicleState,
   emptyInput,
@@ -11,10 +11,6 @@ import {
   type InputState,
   type ItemId,
 } from './types';
-
-function makeFrame(): TrackFrame {
-  return { s: 0, x: 0, y: 0, z: 0, tx: 0, tz: 1, rx: -1, rz: 0, slope: 0, hw: 8, curv: 0 };
-}
 
 /**
  * 玩家车：竞速漂移手感的核心。

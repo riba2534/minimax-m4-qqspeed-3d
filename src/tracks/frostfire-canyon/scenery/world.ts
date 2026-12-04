@@ -1,4 +1,5 @@
 import type { Track } from '../../../sim/track';
+import { vnoise } from '../../shared/noise';
 
 /**
  * 霜火峡谷的「世界模型」：地形高度、熔岩河、冰川和火山的位置、到赛道的最近距离。
@@ -9,8 +10,6 @@ import type { Track } from '../../../sim/track';
  */
 
 export const LAVA_Y = -2.6;
-/** 谷底基准高度，和主题里的 ground.y 一致（桥墩从这里立起来） */
-export const VALLEY_Y = -3;
 
 export function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
@@ -24,27 +23,6 @@ export function smoothstep(e0: number, e1: number, x: number): number {
 }
 
 // ---------------------------------------------------------------- 噪声
-
-function hash2(ix: number, iz: number): number {
-  let h = Math.imul(ix, 374761393) + Math.imul(iz, 668265263);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
-/** 二维值噪声，返回 0..1 */
-export function vnoise(x: number, z: number): number {
-  const ix = Math.floor(x);
-  const iz = Math.floor(z);
-  const fx = x - ix;
-  const fz = z - iz;
-  const u = fx * fx * (3 - 2 * fx);
-  const v = fz * fz * (3 - 2 * fz);
-  const a = hash2(ix, iz);
-  const b = hash2(ix + 1, iz);
-  const c = hash2(ix, iz + 1);
-  const d = hash2(ix + 1, iz + 1);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-}
 
 /** 分形噪声，返回 0..1 */
 export function fbm(x: number, z: number, octaves = 4): number {

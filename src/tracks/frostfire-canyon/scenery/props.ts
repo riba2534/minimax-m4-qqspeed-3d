@@ -4,10 +4,11 @@ import type { Rng } from '../../../core/rng';
 import { canvasTexture } from '../../../render/textures';
 import type { TrackFrame } from '../../../sim/track';
 import type { Quality } from '../../../sim/types';
+import { vnoise } from '../../shared/noise';
 import { InstSet, shardGeometry } from './instances';
 import { buildSteam } from './sky';
 import { Bag, tintEmissive } from './terrain';
-import { FALLS, FROZEN_LAKE, LAVA_LAKE, LAVA_Y, MASSIFS, World, fireSide, vnoise, type Nearest } from './world';
+import { FALLS, FROZEN_LAKE, LAVA_LAKE, LAVA_Y, MASSIFS, World, fireSide, type Nearest } from './world';
 
 /**
  * 场景里的散件：冰柱、发光水晶、岩石、玄武岩柱、雾凇松、熔岩瀑布、蒸汽、桥底冰凌。
