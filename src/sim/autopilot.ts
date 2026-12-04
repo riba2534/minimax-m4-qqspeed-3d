@@ -2,7 +2,7 @@ import { clamp, damp, mod, smoothstep, wrapAngle } from '../core/math';
 import { BOOSTS, PHYS, integrateVertical } from './physics';
 import type { RaceContext, Racer } from './racer';
 import type { Track, TrackFrame } from './track';
-import { createVehicleState, type CarSpec, type ItemId, type RaceEvent, type VehicleState } from './types';
+import { createVehicleState, type CarSpec, type ItemId, type VehicleState } from './types';
 
 function makeFrame(): TrackFrame {
   return { s: 0, x: 0, y: 0, z: 0, tx: 0, tz: 1, rx: -1, rz: 0, slope: 0, hw: 8, curv: 0 };
@@ -56,7 +56,6 @@ export class AutoPilot {
     const track = race.track;
     const L = track.length;
     const n = track.n;
-    const emit = (ev: RaceEvent): void => race.emit(ev);
 
     this.nitroLeft = Math.max(0, this.nitroLeft - dt);
     this.boostLeft = Math.max(0, this.boostLeft - dt);
@@ -101,8 +100,11 @@ export class AutoPilot {
     // 横向：行车线 + 个人偏好 + 轻微摆动 + 避让前车
     const f = track.frameAt(s, this.frame);
     const lim = Math.max(0, f.hw - 1.9);
-    let want = track.lineD[i]! * 0.85 + this.lane + Math.sin(race.clock * 0.35 + this.wob) * 0.8;
-    for (const o of race.racers) {
+    // 摆动相位用比赛时钟（出发后才走）：联机时各客户端的等待时间不同，用总时钟会让 AI 走位分歧
+    let want = track.lineD[i]! * 0.85 + this.lane + Math.sin(race.time * 0.35 + this.wob) * 0.8;
+    const others = race.racers;
+    for (let k = 0; k < others.length; k++) {
+      const o = others[k]!;
       if (o.id === selfId) continue;
       if (race.online && o.kind !== 'ai') continue;
       const os = o.state;
@@ -129,8 +131,8 @@ export class AutoPilot {
     const drifting = Math.abs(this.driftAng) > 0.2 && v > 25;
     if (drifting !== this.drifting) {
       this.drifting = drifting;
-      if (drifting) emit({ type: 'driftStart', racer: selfId });
-      else emit({ type: 'driftEnd', racer: selfId, duration: 0.8, valid: false });
+      if (drifting) race.emit({ type: 'driftStart', racer: selfId });
+      else race.emit({ type: 'driftEnd', racer: selfId, duration: 0.8, valid: false });
     }
     st.drifting = drifting;
     st.driftDir = Math.sign(this.driftAng);
@@ -144,14 +146,14 @@ export class AutoPilot {
     st.steer = clamp(f.curv * 40, -1, 1);
     st.throttle = true;
 
-    integrateVertical(st, track, s, v, dt, selfId, emit);
+    integrateVertical(st, track, s, v, dt, selfId, race);
 
     // 集气与氮气：直道上有气就放
     if (drifting) this.gauge += 0.11 * spec.nitroCharge * dt;
     if (this.gauge >= 1 && this.nitroLeft <= 0 && v > 30 && this.straightAhead(track, i, 60)) {
       this.nitroLeft = spec.nitroDuration;
       this.gauge = 0;
-      emit({ type: 'boost', racer: selfId, kind: 'nitro' });
+      race.emit({ type: 'boost', racer: selfId, kind: 'nitro' });
     }
     st.nitroTime = this.nitroLeft;
     st.nitroGauge = Math.min(1, this.gauge);
@@ -162,12 +164,14 @@ export class AutoPilot {
 
     // 加速带
     if (st.grounded && this.padCooldown <= 0) {
-      for (const b of track.boosts) {
+      const pads = track.boosts;
+      for (let k = 0; k < pads.length; k++) {
+        const b = pads[k]!;
         const u = mod(s - b.s, L);
         if (u <= b.len && Math.abs(this.dOff - b.d) <= b.width / 2 + 0.7) {
           this.boostLeft = BOOSTS.pad.time;
           this.padCooldown = 1.2;
-          emit({ type: 'boost', racer: selfId, kind: 'pad' });
+          race.emit({ type: 'boost', racer: selfId, kind: 'pad' });
           break;
         }
       }

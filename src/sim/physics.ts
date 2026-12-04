@@ -1,5 +1,6 @@
+import type { RaceContext } from './racer';
 import type { Track } from './track';
-import type { BoostKind, RaceEvent, VehicleState } from './types';
+import type { BoostKind, VehicleState } from './types';
 
 /**
  * 手感调参集中在这里。所有数值都是「手感参数」，不是物理常数。
@@ -85,7 +86,7 @@ export function integrateVertical(
   along: number,
   dt: number,
   racerId: number,
-  emit: ((ev: RaceEvent) => void) | null,
+  race: RaceContext | null,
 ): void {
   const gy = track.heightAt(s);
   const vyGround = track.groundSlopeAt(s) * along;
@@ -95,7 +96,7 @@ export function integrateVertical(
       st.airTime = 0;
       st.vy -= PHYS.GRAVITY * dt;
       st.y += st.vy * dt;
-      emit?.({ type: 'takeoff', racer: racerId });
+      race?.emit({ type: 'takeoff', racer: racerId });
     } else {
       st.y = gy;
       st.vy = vyGround;
@@ -109,7 +110,7 @@ export function integrateVertical(
       st.grounded = true;
       st.vy = vyGround;
       if (st.airTime > PHYS.MIN_AIR_TIME) {
-        emit?.({ type: 'land', racer: racerId, airTime: st.airTime });
+        race?.emit({ type: 'land', racer: racerId, airTime: st.airTime });
         st.airTime = 0;
       }
     }

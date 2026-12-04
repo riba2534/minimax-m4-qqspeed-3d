@@ -10,7 +10,6 @@ import {
   type CarSpec,
   type InputState,
   type ItemId,
-  type RaceEvent,
 } from './types';
 
 function makeFrame(): TrackFrame {
@@ -51,6 +50,8 @@ export class PlayerVehicle implements Racer {
   private resetCooldown = 0;
   private freeze = 0;
   private wrongWayTime = 0;
+  /** 完赛后是否已经交给自动驾驶巡航 */
+  private cruising = false;
   private proj: TrackProjection = { idx: -1, s: 0, d: 0 };
   private frame = makeFrame();
 
@@ -78,6 +79,7 @@ export class PlayerVehicle implements Racer {
     st.lap = -1;
     st.progress = st.lap * track.length + st.s;
     this.auto.reset(g.d);
+    this.cruising = false;
   }
 
   displace(dx: number, dz: number, dvx: number, dvz: number): void {
@@ -99,7 +101,16 @@ export class PlayerVehicle implements Racer {
   step(dt: number, race: RaceContext): void {
     const st = this.state;
     if (st.finished) {
+      // 完赛后交给自动驾驶巡航。先让它从当前车位接手，否则第一帧会被拉回发车格
+      if (!this.cruising) {
+        this.cruising = true;
+        this.auto.reset(st.d);
+      }
+      const nitroCount = st.nitroCount;
+      const nitroGauge = st.nitroGauge;
       this.auto.drive(st, this.spec, this.id, dt, race);
+      st.nitroCount = nitroCount;
+      st.nitroGauge = nitroGauge;
       return;
     }
     if (race.phase !== 'racing') {
@@ -114,7 +125,6 @@ export class PlayerVehicle implements Racer {
     const spec = this.spec;
     const track = race.track;
     const inp = this.input;
-    const emit = (ev: RaceEvent): void => race.emit(ev);
 
     // ---- 计时器
     this.freeze = Math.max(0, this.freeze - dt);
@@ -133,12 +143,12 @@ export class PlayerVehicle implements Racer {
       st.nitroTime -= dt;
       if (st.nitroTime <= 0) {
         st.nitroTime = 0;
-        emit({ type: 'nitroEnd', racer: this.id });
+        race.emit({ type: 'nitroEnd', racer: this.id });
         if (this.nitroQueue > 0) {
           // 上一瓶还没用完时按的氮气，自动接上
           this.nitroQueue--;
           st.nitroTime = spec.nitroDuration;
-          emit({ type: 'boost', racer: this.id, kind: 'nitro' });
+          race.emit({ type: 'boost', racer: this.id, kind: 'nitro' });
         }
       }
     }
@@ -175,7 +185,8 @@ export class PlayerVehicle implements Racer {
     let fz = Math.cos(h);
     let vf = st.vx * fx + st.vz * fz;
     let sp = Math.hypot(st.vx, st.vz);
-    const reversing = vf < -0.3 && !st.drifting;
+    // 停稳后继续按住刹车（不踩油门）就是倒车
+    const reversing = !st.drifting && (vf < -0.3 || (st.grounded && brake && !throttle && sp < 0.6));
 
     // ---- 漂移状态机
     if (st.drifting) {
@@ -188,7 +199,7 @@ export class PlayerVehicle implements Racer {
       st.driftTime = 0;
       this.driftArmed = false;
       this.driftClean = true;
-      emit({ type: 'driftStart', racer: this.id });
+      race.emit({ type: 'driftStart', racer: this.id });
     }
 
     // ---- 转向
@@ -306,7 +317,7 @@ export class PlayerVehicle implements Racer {
         this.nitroQueue++;
       } else {
         st.nitroTime = spec.nitroDuration;
-        emit({ type: 'boost', racer: this.id, kind: 'nitro' });
+        race.emit({ type: 'boost', racer: this.id, kind: 'nitro' });
       }
     }
 
@@ -341,7 +352,7 @@ export class PlayerVehicle implements Racer {
         st.heading = wrapAngle(st.heading + angleDiff(tAng, st.heading) * clamp(vn / 18, 0.12, 0.6));
         if (vn > P.WALL_HIT_MIN) {
           this.driftClean = false;
-          emit({
+          race.emit({
             type: 'wallHit',
             racer: this.id,
             intensity: vn,
@@ -361,7 +372,7 @@ export class PlayerVehicle implements Racer {
     // ---- 垂直方向：贴地 / 腾空 / 落地
     const along = st.vx * fr.tx + st.vz * fr.tz;
     const wasGrounded = st.grounded;
-    integrateVertical(st, track, s, along, dt, this.id, emit);
+    integrateVertical(st, track, s, along, dt, this.id, race);
     if (wasGrounded && st.grounded === false) this.landWindow = 0;
     else if (!wasGrounded && st.grounded) this.landWindow = P.LAND_WINDOW;
 
