@@ -216,7 +216,8 @@ export const HUD_CSS = `
 .qq-float {
   position: absolute;
   left: 50%;
-  top: 33%;
+  /* --row：叠在还没消失的飘字下面时往下让出的距离（设计稿像素），由 JS 按上面几条的高度算 */
+  top: calc(33% + var(--row, 0) * var(--u));
   transform: translate(-50%, -50%);
   font-size: calc(var(--u) * 60);
   font-weight: 900;
@@ -435,7 +436,7 @@ export const HUD_CSS = `
 .qq-compact .qq-toasts { left: calc(var(--u) * 16); top: calc(var(--u) * 226); }
 .qq-compact .qq-count { font-size: calc(var(--u) * 180); }
 .qq-compact .qq-count.qq-go { font-size: calc(var(--u) * 120); }
-.qq-compact .qq-float { font-size: calc(var(--u) * 50); top: 31%; }
+.qq-compact .qq-float { font-size: calc(var(--u) * 50); top: calc(31% + var(--row, 0) * var(--u)); }
 .qq-compact .qq-finish b { font-size: calc(var(--u) * 68); }
 .qq-compact .qq-item { left: calc(var(--u) * 18); bottom: calc(var(--u) * 16); }
 .qq-compact .qq-item-box { width: calc(var(--u) * 82); height: calc(var(--u) * 82); }
