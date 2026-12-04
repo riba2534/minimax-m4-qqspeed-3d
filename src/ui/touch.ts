@@ -43,6 +43,7 @@ export class TouchControls {
         { class: 'qq-actions' },
         btn('brake', 'qq-tbtn-brake', '<span>刹车</span>'),
         btn('nitro', 'qq-tbtn-nitro', `<span class="qq-ico">${UI_ICONS.nitro}</span><span>氮气</span>`),
+        btn('boost', 'qq-tbtn-boost', `<span class="qq-ico">${UI_ICONS.boost}</span><span>小喷</span>`),
         el('div', { class: 'qq-tbtn qq-tbtn-item', attrs: { 'data-key': 'item' } }, this.itemIco),
         btn('drift', 'qq-tbtn-drift', `<span class="qq-ico">${UI_ICONS.drift}</span><span>漂移</span>`),
       ),

@@ -67,6 +67,8 @@ export const UI_ICONS = {
     `<path d="M8 40c2-14 10-20 20-22s14-6 12-12" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
     <path d="M18 44c2-10 8-15 16-17s12-6 11-11" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" opacity=".6"/>`,
   ),
+  // 小喷：向上的双箭头
+  boost: svg(`<path d="M10 27l14-14 14 14M10 42l14-14 14 14" stroke="currentColor" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>`),
   // 氮气：火焰
   nitro: svg(
     `<path d="M25 2c1 9 12 14 12 27a13 13 0 01-26 0c0-6 3-9 5-13 1 4 3 5 5 5 1-6-1-12 4-19z" fill="currentColor"/>

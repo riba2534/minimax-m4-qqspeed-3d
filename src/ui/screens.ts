@@ -12,8 +12,6 @@ export interface ScreenHost {
   showCar(spec: CarSpec, paint: string): void;
   /** 换主题色（选中赛道的 accent） */
   setAccent(hex: string): void;
-  /** 联机大厅能不能用 */
-  lobbyAvailable: boolean;
   /** 界面自己切到另一个界面（车库 / 大厅 ↔ 主菜单） */
   go(screen: ScreenName): void;
 }
@@ -349,7 +347,7 @@ export function createMenu(ctx: UIContext, host: ScreenHost, overlay: Overlay): 
   return {
     el: root,
     enter(): void {
-      lobbyBtn.hidden = !host.lobbyAvailable;
+      lobbyBtn.hidden = !ctx.online;
       sync();
       host.attachViewer(stage.slot);
       host.showCar(currentCar(ctx), sel.paint);

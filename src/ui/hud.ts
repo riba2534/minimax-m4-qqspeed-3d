@@ -118,7 +118,6 @@ export class Hud {
   private playerId = -1;
   private lastTime = 0;
   private lastPhase = '';
-  private itemMode = false;
   private touchOn = false;
   private lastItem: ItemId | null | undefined = undefined;
   private lastRank = 0;
@@ -128,7 +127,7 @@ export class Hud {
   private fpsAt = -Infinity;
 
   // 节点
-  private root: Record<'touch' | 'nitro' | 'boost' | 'stun' | 'wrong' | 'itemMode', Flag>;
+  private root: Record<'touch' | 'nitro' | 'boost' | 'stun' | 'wrong' | 'itemMode' | 'fog' | 'shock', Flag>;
   private rankBox: HTMLElement;
   private rankNo: TextSlot;
   private rankTotal: TextSlot;
@@ -143,7 +142,7 @@ export class Hud {
   private bar: HTMLElement;
   private bottles: Flag[];
   private barFull: Flag;
-  private chips: Record<'drift' | 'boost' | 'nitro' | 'shield', Flag>;
+  private chips: Record<'drift' | 'boost' | 'nitro' | 'shield' | 'shock', Flag>;
   private wrongSign: Flag;
   private fpsBox: HTMLElement;
   private fpsOn: Flag;
@@ -224,12 +223,13 @@ export class Hud {
     const bottleEls = [el('span', { class: 'qq-bottle', html: bottleSvg() }), el('span', { class: 'qq-bottle', html: bottleSvg() })];
     this.bottles = [new Flag(bottleEls[0]!, 'on'), new Flag(bottleEls[1]!, 'on')];
     const chip = (cls: string, text: string): HTMLElement => el('span', { class: `qq-chip qq-chip-${cls}`, text });
-    const chipEls = { drift: chip('drift', '漂移'), boost: chip('boost', '小喷'), nitro: chip('nitro', '氮气'), shield: chip('shield', '护盾') };
+    const chipEls = { drift: chip('drift', '漂移'), boost: chip('boost', '小喷'), nitro: chip('nitro', '氮气'), shield: chip('shield', '护盾'), shock: chip('shock', '电击') };
     this.chips = {
       drift: new Flag(chipEls.drift, 'on'),
       boost: new Flag(chipEls.boost, 'on'),
       nitro: new Flag(chipEls.nitro, 'on'),
       shield: new Flag(chipEls.shield, 'on'),
+      shock: new Flag(chipEls.shock, 'on'),
     };
 
     this.flash = el('div', { class: 'qq-fx qq-fx-flash' });
@@ -249,6 +249,8 @@ export class Hud {
       el('div', { class: 'qq-fx qq-fx-nitro' }),
       el('div', { class: 'qq-fx qq-fx-wrong' }),
       el('div', { class: 'qq-fx qq-fx-stun' }),
+      el('div', { class: 'qq-fx qq-fx-shock' }, el('span', { class: 'qq-zap qq-zap-l', html: ITEM_ICONS.lightning }), el('span', { class: 'qq-zap qq-zap-r', html: ITEM_ICONS.lightning })),
+      el('div', { class: 'qq-fx qq-fx-fog' }),
       this.flash,
       stars,
       this.tagLayer,
@@ -265,7 +267,7 @@ export class Hud {
       el('div', { class: 'qq-center' }, this.count, ...this.floats, this.banner, this.finish),
       el('div', { class: 'qq-toasts' }, ...this.toasts),
       this.item,
-      el('div', { class: 'qq-gauge' }, el('div', { class: 'qq-bottles' }, ...bottleEls), dial, el('div', { class: 'qq-chips' }, chipEls.drift, chipEls.boost, chipEls.nitro, chipEls.shield)),
+      el('div', { class: 'qq-gauge' }, el('div', { class: 'qq-bottles' }, ...bottleEls), dial, el('div', { class: 'qq-chips' }, chipEls.drift, chipEls.boost, chipEls.nitro, chipEls.shield, chipEls.shock)),
       this.touch.el,
     );
     this.root = {
@@ -275,6 +277,8 @@ export class Hud {
       stun: new Flag(this.el, 'qq-stunned'),
       wrong: new Flag(this.el, 'qq-wrongway'),
       itemMode: new Flag(this.el, 'qq-item-mode'),
+      fog: new Flag(this.el, 'qq-fogged'),
+      shock: new Flag(this.el, 'qq-shocked'),
     };
 
     // 右上角两个按钮：复位按住生效，暂停点一下
@@ -333,7 +337,6 @@ export class Hud {
     this.lastPhase = '';
     this.lastItem = undefined;
     this.lastRank = 0;
-    this.itemMode = this.ctx.selections.mode === 'item';
     this.playerId = -1;
   }
 
@@ -399,14 +402,17 @@ export class Hud {
     this.chips.boost.set(s.boostActive);
     this.chips.drift.set(s.drifting);
     this.chips.shield.set(s.shield);
+    this.chips.shock.set(s.shocked);
 
-    // 逆行 / 眩晕
+    // 逆行 / 眩晕 / 迷雾 / 电击
     this.root.wrong.set(s.wrongWay);
     this.wrongSign.set(s.wrongWay);
     this.root.stun.set(s.stunned);
+    this.root.fog.set(s.fogged);
+    this.root.shock.set(s.shocked);
 
-    // 道具槽
-    this.root.itemMode.set(this.itemMode);
+    // 道具槽：只在道具模式显示，模式由 RaceView 直接给
+    this.root.itemMode.set(v.mode === 'item');
     if (s.item !== this.lastItem) {
       const had = this.lastItem;
       this.lastItem = s.item;
@@ -496,7 +502,8 @@ export class Hud {
         if (ev.racer === me) this.float(BOOST_FLOAT.drift!);
         break;
       case 'lap':
-        if (ev.racer === me) {
+        // 跑完最后一圈时 sim 会同时发 lap 和 finish：那一圈交给完赛横幅，不再弹「最后一圈」
+        if (ev.racer === me && ev.lap < s.totalLaps) {
           const last = ev.lap + 1 >= s.totalLaps;
           this.showBanner(last ? '最后一圈' : `第 ${ev.lap + 1} 圈`, fmtTime(ev.lapTime), ev.best);
         }
@@ -517,15 +524,12 @@ export class Hud {
         if (ev.racer === me) this.float(BOOST_FLOAT.reset!);
         break;
       case 'itemPickup':
-        this.itemMode = true;
         if (ev.racer === me) this.toast(ITEM_ICONS[ev.item], `获得 ${ITEM_NAMES[ev.item]}`, 'qq-good');
         break;
       case 'itemUse':
-        this.itemMode = true;
         if (ev.racer === me) this.toast(ITEM_ICONS[ev.item], `使用 ${ITEM_NAMES[ev.item]}`, '');
         break;
       case 'itemHit':
-        this.itemMode = true;
         if (ev.racer === me) {
           this.toast(ITEM_ICONS[ev.item], `被 ${this.nameOf(s, ev.by)} 的${ITEM_NAMES[ev.item]}击中`, 'qq-bad');
           animate(this.flash, [{ opacity: 0 }, { opacity: 0.9, offset: 0.12 }, { opacity: 0 }], 480);

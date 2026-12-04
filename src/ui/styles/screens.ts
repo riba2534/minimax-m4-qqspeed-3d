@@ -102,7 +102,17 @@ export const SCREENS_CSS = `
   pointer-events: none;
 }
 .qq-stage-canvas { position: absolute; inset: 0 0 14% 0; }
-.qq-stage-canvas canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.qq-stage-canvas canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  /* 展台自带深色影棚背景，四边羽化一下，让它融进菜单背景 */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 15%, #000 88%, transparent 100%), linear-gradient(to right, transparent 0, #000 8%, #000 92%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 15%, #000 88%, transparent 100%), linear-gradient(to right, transparent 0, #000 8%, #000 92%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
 .qq-arrow {
   position: absolute;
   top: 42%;
