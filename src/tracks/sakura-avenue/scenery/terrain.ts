@@ -126,7 +126,6 @@ export function buildTerrain(
   sunDir: THREE.Vector3,
 ): Ground {
   const near: Near = makeNear();
-  const L = track.length;
   const n = track.n;
   const ds = track.ds;
 

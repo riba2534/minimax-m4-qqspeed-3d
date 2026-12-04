@@ -2,6 +2,9 @@ name = "minimaxm4-qqspeed-ws"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 
+# 自定义域名：部署时由 wrangler 建好 Worker 域名和对应的 DNS 记录
+routes = [{ pattern = "minimaxm4-qqspeed-ws.riba2534.cn", custom_domain = true }]
+
 # 一个实例 = 一个房间
 [[durable_objects.bindings]]
 name = "ROOMS"

@@ -176,7 +176,6 @@ export function createNetClient(handlers: NetHandlers): NetClient {
   /** 已经收到过房间信息的连接；和 socket 不同说明正在重新加入 */
   let joinedSocket: WebSocket | null = null;
   let retries = 0;
-  let connecting = false;
   let healthFailures = 0;
   let disposed = false;
 
@@ -482,7 +481,6 @@ export function createNetClient(handlers: NetHandlers): NetClient {
       setStatus('closed', '浏览器不支持 WebSocket');
       return Promise.resolve();
     }
-    connecting = true;
     retries = 0;
     setStatus('connecting', '正在连接服务器');
     return (async () => {
@@ -495,8 +493,6 @@ export function createNetClient(handlers: NetHandlers): NetClient {
         if (intent) openRoomSocket();
       } catch (e) {
         if (!disposed) setStatus('closed', describeError(e));
-      } finally {
-        connecting = false;
       }
     })();
   }

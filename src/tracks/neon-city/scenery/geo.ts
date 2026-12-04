@@ -257,10 +257,8 @@ const cellKey = (ix: number, iz: number): number => (ix + 2048) * 4096 + (iz + 2
 /** 赛道占用情况查询：摆建筑、路灯时用来避开路面 */
 export class TrackField {
   private readonly cells = new Map<number, number[]>();
-  private readonly n: number;
 
   constructor(readonly track: Track) {
-    this.n = track.n;
     for (let i = 0; i < track.n; i++) {
       const k = cellKey(Math.floor(track.px[i]! / CELL), Math.floor(track.pz[i]! / CELL));
       let list = this.cells.get(k);

@@ -38,7 +38,6 @@ function log(tag: string, text: string): void {
 }
 
 const lobbyEl = document.getElementById('lobby')!;
-const poseEl = document.getElementById('pose')!;
 const statsEl = document.getElementById('stats')!;
 const posesEl = document.getElementById('poses')!;
 const logEl = document.getElementById('log')!;
