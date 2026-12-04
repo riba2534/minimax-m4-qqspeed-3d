@@ -185,6 +185,31 @@ export const HUD_CSS = `
 .qq-pause-btn .qq-ico, .qq-reset-btn .qq-ico { width: 52%; height: 52%; }
 .qq-reset-btn { display: none; }
 .qq-hud.qq-touch .qq-reset-btn { display: grid; }
+/* 联机比赛不能暂停：右上角多一个「退出」，点两下才生效 */
+.qq-quit-btn {
+  display: none;
+  pointer-events: auto;
+  position: relative;
+  isolation: isolate;
+  place-items: center;
+  height: calc(var(--u) * 42);
+  padding: 0 calc(var(--u) * 16);
+  color: #ffd0d6;
+  font-size: var(--fs-sm);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.12s var(--ease-out), color 0.15s;
+}
+.qq-quit-btn::before { content: ''; position: absolute; inset: 0; z-index: -1; transform: skewX(-12deg); background: linear-gradient(180deg, rgba(112, 42, 58, 0.85), rgba(44, 12, 24, 0.8)); border: 1px solid rgba(255, 150, 170, 0.45); transition: border-color 0.15s, background 0.15s; }
+.qq-quit-btn:hover { color: #fff; }
+.qq-quit-btn:hover::before { border-color: #ff8fa3; }
+.qq-quit-btn:active { transform: scale(0.92); }
+.qq-quit-btn.armed { color: #fff; }
+.qq-quit-btn.armed::before { background: linear-gradient(180deg, rgba(255, 77, 94, 0.92), rgba(170, 24, 48, 0.88)); border-color: #ffd0d6; }
+.qq-hud.qq-online .qq-quit-btn { display: grid; }
+.qq-hud.qq-touch .qq-quit-btn { height: calc(var(--t) * 0.64); padding: 0 calc(var(--t) * 0.22); }
 .qq-hud.qq-touch .qq-pause-btn, .qq-hud.qq-touch .qq-reset-btn { width: calc(var(--t) * 0.64); height: calc(var(--t) * 0.64); }
 .qq-fps { display: none; position: absolute; right: 0; top: calc(100% + var(--u) * 6); font-size: var(--fs-xs); font-weight: 700; color: #b8ffcf; white-space: nowrap; text-shadow: var(--shadow); }
 .qq-fps.qq-on { display: block; }

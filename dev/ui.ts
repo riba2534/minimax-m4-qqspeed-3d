@@ -10,6 +10,7 @@
  *     &touch=1     打开触屏按键
  *     &fps=1       显示帧率
  *     &spectating=1  观战状态（本机没有参赛：隐藏时速表 / 道具槽 / 按键 / 名次，顶部显示跟车对象）
+ *     &online=1     联机比赛（右上角多一个「退出」入口）
  *     &notice=文本1|文本2   顶部提示，多条用 | 分开（排队，一条 4 秒）
  *     &kind=error  提示用红色调（默认 info）
  *     &overlay=settings|help   菜单里顺手打开设置 / 说明浮层
@@ -42,6 +43,7 @@ const freeze = q.get('freeze') === '1';
 const t0 = num('t', 12.3);
 const mode = q.get('mode') === 'speed' ? 'speed' : 'item';
 const spectating = q.get('spectating') === '1';
+const online = q.get('online') === '1';
 const PLAYER = 5;
 
 // ---------------------------------------------------------------- 假数据
@@ -331,7 +333,7 @@ class FakeRace {
       y: h * (id === 0 ? 0.5 : id === 1 ? 0.46 : id === 2 ? 0.56 : 0.58),
       visible: racing && this.t < FINISH,
     }));
-    return { mode: selections.mode, minimap: mm, bounds: example.bounds, cars: carsView, tags, fps: 60, touch: settings.touch };
+    return { mode: selections.mode, minimap: mm, bounds: example.bounds, cars: carsView, tags, fps: 60, touch: settings.touch, online };
   }
 }
 

@@ -135,10 +135,13 @@ export class Hud {
   private gaugeQ = -1;
   private fpsAt = -Infinity;
   private spectating = false;
+  /** 联机比赛的「退出」按钮和它的二次确认计时 */
+  private quitBtn: HTMLElement | null = null;
+  private quitTimer: ReturnType<typeof setTimeout> | 0 = 0;
   private frame = 0;
 
   // 节点
-  private root: Record<'touch' | 'nitro' | 'boost' | 'stun' | 'wrong' | 'itemMode' | 'fog' | 'shock' | 'spectating', Flag>;
+  private root: Record<'touch' | 'nitro' | 'boost' | 'stun' | 'wrong' | 'itemMode' | 'fog' | 'shock' | 'spectating' | 'online', Flag>;
   private rankBox: HTMLElement;
   private rankNo: TextSlot;
   private rankTotal: TextSlot;
@@ -278,6 +281,7 @@ export class Hud {
       el(
         'div',
         { class: 'qq-tr' },
+        el('div', { class: 'qq-quit-btn', attrs: { 'data-act': 'quit' } }, '退出'),
         el('div', { class: 'qq-reset-btn', attrs: { 'data-act': 'reset' }, html: `<span class="qq-ico">${UI_ICONS.reset}</span>` }),
         el('div', { class: 'qq-pause-btn', attrs: { 'data-act': 'pause' }, html: `<span class="qq-ico">${UI_ICONS.pause}</span>` }),
         this.fpsBox,
@@ -298,6 +302,7 @@ export class Hud {
       fog: new Flag(this.el, 'qq-fogged'),
       shock: new Flag(this.el, 'qq-shocked'),
       spectating: new Flag(this.el, 'qq-spectating'),
+      online: new Flag(this.el, 'qq-online'),
     };
 
     // 右上角两个按钮：复位按住生效，暂停点一下
@@ -321,6 +326,29 @@ export class Hud {
     reset.addEventListener('pointercancel', resetUp);
     reset.addEventListener('lostpointercapture', resetUp);
     tr.querySelector<HTMLElement>('.qq-pause-btn')!.addEventListener('click', () => ctx.actions.pause());
+
+    // 联机不能暂停，右上角多一个「退出」：点两下才真的退出，免得手滑
+    this.quitBtn = tr.querySelector<HTMLElement>('.qq-quit-btn')!;
+    this.quitBtn.addEventListener('click', () => {
+      if (!this.quitBtn!.classList.contains('armed')) {
+        this.quitBtn!.classList.add('armed');
+        this.quitBtn!.textContent = '确认退出';
+        this.quitTimer = setTimeout(() => this.disarmQuit(), 3000);
+        return;
+      }
+      this.disarmQuit();
+      ctx.actions.quit();
+    });
+  }
+
+  /** 退出按钮恢复成「退出」：没点第二下就过期，或者比赛画面关掉 */
+  private disarmQuit(): void {
+    if (this.quitTimer) clearTimeout(this.quitTimer);
+    this.quitTimer = 0;
+    if (this.quitBtn) {
+      this.quitBtn.classList.remove('armed');
+      this.quitBtn.textContent = '退出';
+    }
   }
 
   show(on: boolean): void {
@@ -328,7 +356,10 @@ export class Hud {
     this.on = on;
     this.el.classList.toggle('qq-on', on);
     if (on) this.resize();
-    else this.touch.releaseAll();
+    else {
+      this.touch.releaseAll();
+      this.disarmQuit();
+    }
   }
 
   /** 新的一场比赛：清掉上一场留下的飘字、横幅、状态 */
@@ -442,6 +473,7 @@ export class Hud {
 
     // 道具槽：只在道具模式显示，模式由 RaceView 直接给
     this.root.itemMode.set(v.mode === 'item');
+    this.root.online.set(v.online);
     if (s.item !== this.lastItem) {
       const had = this.lastItem;
       this.lastItem = s.item;

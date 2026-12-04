@@ -94,6 +94,8 @@ export interface HudView {
   tags: { id: number; name: string; rank: number; x: number; y: number; visible: boolean }[];
   fps: number;
   touch: boolean;
+  /** 本场是联机比赛：HUD 多一个「退出」入口（联机不能暂停） */
+  online: boolean;
 }
 
 export interface ResultsData {

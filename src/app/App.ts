@@ -129,7 +129,7 @@ export class App {
         resume: () => this.togglePause(),
         // 联机没有「再来一局」：回房间大厅接着准备下一局
         restart: () => (this.view?.online ? this.toLobby() : void this.startRace()),
-        quit: () => (this.view?.online ? this.toLobby() : this.toMenu()),
+        quit: () => (this.view?.online ? this.quitOnline() : this.toMenu()),
         leaveLobby: () => this.toMenu(),
         applySettings: (s) => this.applySettings(s),
         virtualKey: (key, down) => this.input.setVirtual(key, down),
@@ -397,14 +397,22 @@ export class App {
 
   /** 回主菜单：退出房间 */
   private toMenu(): void {
-    this.net.leaveRoom();
+    // 先拆比赛视图：leaveRoom 会同步回调 onRoom(null)，那时已经没有视图，不会误报「连接断开」
     this.leaveRace();
+    this.net.leaveRoom();
     this.ui.show('menu');
   }
 
-  /** 联机比赛结束或退出：回房间大厅接着准备下一局，不退出房间 */
+  /** 联机比赛结束：回房间大厅接着准备下一局，不退出房间 */
   private toLobby(): void {
     this.leaveRace();
+    this.ui.show('lobby');
+  }
+
+  /** 联机比赛中退出：离开房间（服务器把车手移出本局），回到房间列表 */
+  private quitOnline(): void {
+    this.leaveRace();
+    this.net.leaveRoom();
     this.ui.show('lobby');
   }
 

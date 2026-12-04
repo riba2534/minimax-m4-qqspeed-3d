@@ -58,7 +58,7 @@ export class RaceView {
   private proj = { idx: -1, s: 0, d: 0 };
   private def: TrackDef;
   /** 每帧复用的对象：HUD 视图、引擎声参数，避免每帧新建 */
-  private hudState: HudView = { mode: 'speed', minimap: [], bounds: { minX: 0, maxX: 0, minZ: 0, maxZ: 0 }, cars: [], tags: [], fps: 0, touch: false };
+  private hudState: HudView = { mode: 'speed', minimap: [], bounds: { minX: 0, maxX: 0, minZ: 0, maxZ: 0 }, cars: [], tags: [], fps: 0, touch: false, online: false };
   private engineState = { speed01: 0, throttle: false, boosting: false, airborne: false, active: false };
 
   constructor(
@@ -460,6 +460,7 @@ export class RaceView {
     view.bounds = this.track.bounds;
     view.fps = fps;
     view.touch = touch;
+    view.online = this.online;
     return view;
   }
 
