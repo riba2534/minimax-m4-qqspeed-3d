@@ -2,6 +2,7 @@ import { createAudio, type GameAudio, type MusicId } from '../audio';
 import { CAR_SPECS, createCarViewer, getCarSpec } from '../cars';
 import { Input } from '../input/input';
 import { createNetClient, msUntilStart, type NetClient } from '../net';
+import { BotDriver } from '../sim/bot';
 import { createLobby } from '../net/lobby';
 import type { NetStart, RoomInfo, RoomPlayer } from '../net/types';
 import { Gfx } from '../render/gfx';
@@ -40,6 +41,9 @@ export class App {
   private trackCache = new Map<string, TrackEntry>();
   private view: RaceView | null = null;
   private net: NetClient;
+  /** 演示 / 自动化测试：车手自己开。网址加 ?demo=1 打开，?autostart=1 进来直接开赛 */
+  demo = false;
+  private bot = new BotDriver();
   private state: AppState = 'menu';
   private last = performance.now();
   private fps = 60;
@@ -98,6 +102,10 @@ export class App {
     this.ui = createUI(uiRoot, ctx);
     this.ui.show('menu');
     this.audio.playMusic('menu');
+
+    const params = new URLSearchParams(location.search);
+    this.demo = params.has('demo');
+    if (params.has('autostart')) this.startRace();
 
     window.addEventListener('resize', this.onResize);
     document.addEventListener('visibilitychange', this.onVisibility);
@@ -332,7 +340,13 @@ export class App {
     const view = this.view;
     if (view) {
       const paused = this.state === 'paused';
-      if (!paused && this.state === 'race') view.input = this.input.read(view.race.mode);
+      if (!paused && this.state === 'race') {
+        const p = view.race.player;
+        view.input =
+          this.demo && p && view.race.phase === 'racing'
+            ? this.bot.update(p.state, view.track, dt)
+            : this.input.read(view.race.mode);
+      }
       view.update(dt, paused);
       this.ui.hud(view.race.snapshot(), view.hudView(this.fps, this.settings.touch));
       if (this.finishTimer > 0 && !paused) {
