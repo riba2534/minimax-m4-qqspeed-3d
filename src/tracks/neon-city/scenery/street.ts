@@ -316,9 +316,10 @@ export function buildStreet(o: StreetOpts): StreetHandle {
     city.props.box(f.x, y + 10.3, f.z, span + 0.6, 0.25, 3.8, yaw);
     const hx = (f.rx * span) / 2;
     const hz = (f.rz * span) / 2;
+    // 灯管贴着桥面 / 顶棚的前后两条边：沿前进方向前后偏移，不是横向
     for (const k of [-1, 1]) {
-      const ox = f.rx * k * 1.62;
-      const oz = f.rz * k * 1.62;
+      const ox = f.tx * k * 1.62;
+      const oz = f.tz * k * 1.62;
       const hex = k < 0 ? 0x22e6ff : 0xff2d95;
       city.neon.beam([f.x + ox - hx, y + 6.55, f.z + oz - hz], [f.x + ox + hx, y + 6.55, f.z + oz + hz], 0.18, neon(hex, 2.2));
       city.neon.beam([f.x + ox - hx, y + 7.52, f.z + oz - hz], [f.x + ox + hx, y + 7.52, f.z + oz + hz], 0.1, neon(hex, 1.8));
