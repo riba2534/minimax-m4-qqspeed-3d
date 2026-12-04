@@ -1,12 +1,8 @@
 import { clamp, damp, mod, smoothstep, wrapAngle } from '../core/math';
 import { BOOSTS, PHYS, integrateVertical } from './physics';
 import type { RaceContext, Racer } from './racer';
-import type { Track, TrackFrame } from './track';
+import { makeFrame, type Track } from './track';
 import { createVehicleState, type CarSpec, type ItemId, type VehicleState } from './types';
-
-function makeFrame(): TrackFrame {
-  return { s: 0, x: 0, y: 0, z: 0, tx: 0, tz: 1, rx: -1, rz: 0, slope: 0, hw: 8, curv: 0 };
-}
 
 /**
  * 沿行车线自动驾驶。不走真实物理，而是直接在赛道坐标里推进 (s, d)，

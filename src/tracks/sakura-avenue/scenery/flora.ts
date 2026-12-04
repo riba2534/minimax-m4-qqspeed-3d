@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvasTexture } from '../../../render/textures';
 import type { Track, TrackFrame } from '../../../sim/track';
+import { vnoise } from '../../shared/noise';
 import { BRIDGE, FLOWER_FIELDS, POND, RESERVED, RIVER, TUNNEL, WATER_Y } from './layout';
 import type { Ground } from './terrain';
-import { type Kit, type TrackIndex, clamp, instancedChunks, makeNear, rnd, tmpObj, vnoise } from './util';
+import { type Kit, type TrackIndex, clamp, instancedChunks, makeNear, rnd, tmpObj } from './util';
 
 const TAU = Math.PI * 2;
 

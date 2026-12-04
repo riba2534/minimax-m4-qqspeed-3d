@@ -21,7 +21,7 @@ import * as THREE from 'three';
 import { buildCarModel, CAR_SPECS } from '../src/cars';
 import { CarVisual } from '../src/render/carVisual';
 import { ChaseCamera } from '../src/render/chaseCamera';
-import { createEffects } from '../src/render/effects';
+import { EffectsImpl } from '../src/render/fx/effects';
 import { Gfx } from '../src/render/gfx';
 import { applyTheme } from '../src/render/sky';
 import { buildTrackVisual } from '../src/render/trackMesh';
@@ -109,7 +109,7 @@ const env = applyTheme(gfx.scene, gfx.renderer, theme, quality);
 const tv = buildTrackVisual(track, theme, quality);
 gfx.scene.add(tv.group);
 const scenery = devTrack.buildScenery({ scene: gfx.scene, track, quality, rng: null as never, trackGroup: tv.group });
-const effects = createEffects({ scene: gfx.scene, track, theme, quality });
+const effects = new EffectsImpl(gfx.scene, track, quality);
 
 // 道具系统要真的 ItemSystem（道具箱位置来自赛道特征），但比赛本身不推进
 const itemRace = new Race({ track, mode: 'item', laps: 99, racers: [{ name: 'dev', kind: 'player', spec: CAR_SPECS[1]!, paint: CAR_SPECS[1]!.defaultPaint }] });

@@ -3,9 +3,8 @@ import type { CarModel } from '../../cars/types';
 import { clamp, damp, lerp } from '../../core/math';
 import type { ItemSystem } from '../../sim/items';
 import type { Racer } from '../../sim/racer';
-import type { Track, TrackFrame, TrackProjection } from '../../sim/track';
+import { makeFrame, type Track, type TrackProjection } from '../../sim/track';
 import type { BoostKind, ItemId, Quality, RaceEvent, VehicleState } from '../../sim/types';
-import type { Effects } from '../effects';
 import { FRAME } from './atlas';
 import { Flames } from './flames';
 import { ItemProps } from './itemProps';
@@ -89,7 +88,11 @@ const MAX_PENDING = 10;
 /** 预编译着色器用的临时相机：着色器变体不看相机参数，只看场景里的灯光 */
 const WARM_CAMERA = new THREE.PerspectiveCamera();
 
-export class EffectsImpl implements Effects {
+/**
+ * 特效总管：漂移烟与火花、氮气尾焰、胎痕、落地尘、道具特效、加速带反馈。
+ * 全部粒子共用一个实例化网格；每帧不新建对象，同时存活粒子不超过 2500。
+ */
+export class EffectsImpl {
   readonly stats = { particles: 0 };
   private readonly scene: THREE.Scene;
   private readonly track: Track;
@@ -103,7 +106,7 @@ export class EffectsImpl implements Effects {
   private readonly bolts: Bolt[] = [];
   private readonly pending: PendingFirework[] = [];
   private readonly proj: TrackProjection = { idx: -1, s: 0, d: 0 };
-  private readonly frame: TrackFrame = { s: 0, x: 0, y: 0, z: 0, tx: 0, tz: 1, rx: -1, rz: 0, slope: 0, hw: 8, curv: 0 };
+  private readonly frame = makeFrame();
   private readonly v3 = new THREE.Vector3();
   private readonly quat = new THREE.Quaternion();
   private racers: readonly Racer[] = [];
