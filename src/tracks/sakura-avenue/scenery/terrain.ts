@@ -175,14 +175,17 @@ export function buildTerrain(
   const raw = (x: number, z: number): number => {
     index.nearest(x, z, near);
     const rho = near.dist;
-    const v = smoothstep(14, 120, waterDist(x, z));
+    const wd = waterDist(x, z);
+    const v = smoothstep(14, 120, wd);
     // 野地只向上起伏：离赛道越远越高，外圈抬成一道山梁把网格边缘藏起来
     let wild = -0.5 + (0.3 + 0.034 * Math.min(rho, 460)) * fbm(x / 170 + 3.1, z / 170 - 1.7) * v;
     wild += 0.00011 * Math.max(0, rho - 230) ** 2;
     for (const b of HILLS) wild += b.h * Math.exp(-((x - b.x) ** 2 + (z - b.z) ** 2) / (b.r * b.r));
     const blend = smoothstep(near.hw + 1.2, near.hw + 30, rho);
     const h = blend >= 1 ? wild : lerp(follow(x, z), wild, blend);
-    return Math.min(h, carve(x, z));
+    // 只在河道和池塘附近下切：离水 5 米内照旧钳到河床 / 池底，14 米外完全放开，
+    // 中间过渡，免得把远处的小丘和山梁一起削平
+    return lerp(Math.min(h, carve(x, z)), h, smoothstep(5, 14, wd));
   };
 
   // ------------------------------------------------------------ 网格

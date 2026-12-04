@@ -116,7 +116,7 @@ function sign(st: Stage, cell: number, w: number, lx: number, ly: number, lz: nu
   st.signs.push(geo);
 }
 
-function paperLantern(s: MeshBuilder, g: MeshBuilder, p: MeshBuilder, x: number, y: number, z: number, color: string, r = 0.3, h = 0.6): void {
+function paperLantern(g: MeshBuilder, p: MeshBuilder, x: number, y: number, z: number, color: string, r = 0.3, h = 0.6): void {
   g.add(sph(r, 7, 5), glow(color), [x, y, z], [0, 0, 0], [1, h / (2 * r), 1]);
   p.add(cyl(r * 0.5, r * 0.5, 0.08, 6, true), C.rope, [x, y + h / 2 + 0.02, z]);
   p.add(cyl(r * 0.5, r * 0.5, 0.08, 6, true), C.rope, [x, y - h / 2 - 0.02, z]);
@@ -162,7 +162,7 @@ function torii(st: Stage, group: string, s: number): void {
     for (let i = 0; i < 7; i++) {
       const x = (i - 3) * half * 0.26;
       b.add(cyl(0.02, 0.02, 0.5, 4, true), C.rope, [x, 8.2, 0]);
-      paperLantern(b, g, st.plain, x, 7.65, 0, cols[i % 3]!, 0.34, 0.7);
+      paperLantern(g, st.plain, x, 7.65, 0, cols[i % 3]!, 0.34, 0.7);
     }
   });
 }
@@ -184,7 +184,7 @@ function lanternString(st: Stage, group: string, s: number, count: number): void
     for (let i = 0; i < N; i++) b.beam(at(i / N), at((i + 1) / N), 0.045, C.rope);
     for (let i = 0; i < count; i++) {
       const p = at((i + 0.5) / count);
-      paperLantern(b, g, st.plain, p.x, p.y - 0.5, p.z, cols[i % 3]!, 0.3, 0.62);
+      paperLantern(g, st.plain, p.x, p.y - 0.5, p.z, cols[i % 3]!, 0.3, 0.62);
     }
   });
 }
@@ -206,7 +206,7 @@ function tunnelLanterns(st: Stage, group: string): void {
           b.beam(prev!, p, 0.04, C.rope);
           b.beam(prev!, mid.clone().setY(mid.y - 0.25), 0.04, C.rope);
           b.beam(mid.clone().setY(mid.y - 0.25), p, 0.04, C.rope);
-          paperLantern(b, g, st.plain, mid.x, mid.y - 0.75, mid.z, cols[k % 3]!, 0.27, 0.56);
+          paperLantern(g, st.plain, mid.x, mid.y - 0.75, mid.z, cols[k % 3]!, 0.27, 0.56);
         });
         k++;
       }
@@ -264,7 +264,7 @@ function teaHouse(st: Stage): void {
       b.add(box(1.8, 0.1, 0.62), C.vermilion, [x, 0.55, z + 0.2]);
       for (const sx of [-0.75, 0.75]) b.add(box(0.1, 0.5, 0.5), C.woodDark, [x + sx, 0.25, z + 0.2]);
     }
-    for (const x of [-5.6, -1.9, 1.9, 5.6]) paperLantern(b, g, st.plain, x, 3.35, 4.6, Math.abs(x) > 3 ? '#ff5a78' : '#fff0d0', 0.3, 0.62);
+    for (const x of [-5.6, -1.9, 1.9, 5.6]) paperLantern(g, st.plain, x, 3.35, 4.6, Math.abs(x) > 3 ? '#ff5a78' : '#fff0d0', 0.3, 0.62);
     b.add(cyl(0.42, 0.38, 0.85, 10), C.wood, [6.1, 1.13, 2.6]);
     b.add(box(0.8, 0.6, 0.8), C.wood, [5.2, 1.0, 3.3], [0, 0.3, 0]);
     b.add(box(0.6, 0.5, 0.6), C.woodDark, [5.3, 1.55, 3.25], [0, 0.5, 0]);
@@ -283,7 +283,7 @@ function stall(st: Stage, x: number, z: number, rot: number, kind: number): void
     for (const sx of [-1.3, 1.3]) for (const sz of [-0.62, 0.62]) b.add(box(0.08, 2.4, 0.08), C.woodDark, [sx, 1.9, sz]);
     for (let i = 0; i < 6; i++) b.add(box(0.48, 0.05, 2.1), i % 2 ? '#fff6f2' : C.pink, [-1.2 + i * 0.48, 3.05, 0.2], [0.2, 0, 0]);
     b.add(box(2.9, 0.22, 0.05), C.vermilion, [0, 2.78, 1.22]);
-    paperLantern(b, g, st.plain, -1.42, 2.3, 0.95, '#ff5a78', 0.24, 0.5);
+    paperLantern(g, st.plain, -1.42, 2.3, 0.95, '#ff5a78', 0.24, 0.5);
     if (kind === 0) {
       // 三色团子
       for (let i = 0; i < 5; i++) {
@@ -450,7 +450,7 @@ function pavilion(st: Stage): void {
     b.add(cone(4.3, 1.9, 6), C.roof, [0, 4.1, 0]);
     b.add(sph(0.22, 6, 4), C.gold, [0, 5.15, 0]);
     stoneLantern(b, g, 3.6, -4.2);
-    paperLantern(b, g, st.plain, 0, 2.6, 0, '#ff9cc0', 0.36, 0.74);
+    paperLantern(g, st.plain, 0, 2.6, 0, '#ff9cc0', 0.36, 0.74);
   });
 }
 
