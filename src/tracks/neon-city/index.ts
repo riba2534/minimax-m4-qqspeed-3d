@@ -1,77 +1,56 @@
-import * as THREE from 'three';
-import type { SceneryContext, SceneryHandle, TrackDef, TrackTheme } from '../types';
+import type { TrackDef, TrackFeature, TrackTheme } from '../types';
+import { buildLayout, SEGMENTS } from './layout';
 
-/** 开发用的示例主题：晴天、蓝色护栏。真实赛道各自定义自己的主题。 */
-export const THEME: TrackTheme = {
+const layout = buildLayout(SEGMENTS);
+const at = layout.at;
+
+/** 深夜的霓虹都市：主光很弱，靠自发光和泛光撑画面。 */
+const THEME: TrackTheme = {
   sky: {
-    zenith: 0x2a6fd6,
-    horizon: 0xbfdcf5,
-    nadir: 0x8fb0c8,
-    sunDir: [0.4, 0.75, 0.3],
-    sunColor: 0xfff3d6,
-    sunSize: 0.03,
-    stars: 0,
-    clouds: 0.45,
-    cloudColor: 0xffffff,
+    zenith: 0x060a22,
+    horizon: 0x52215f,
+    nadir: 0x0a0614,
+    sunDir: [-0.45, 0.5, -0.7],
+    sunColor: 0x8fa6ff,
+    sunSize: 0.014,
+    stars: 0.4,
+    clouds: 0.3,
+    cloudColor: 0x2c2050,
   },
-  fog: { color: 0xbfdcf5, near: 260, far: 1500 },
-  light: { sun: 0xfff1dd, sunIntensity: 2.6, hemiSky: 0xbcd9ff, hemiGround: 0x4a5a3a, hemiIntensity: 1.1 },
-  road: { asphalt: '#3b3f46', line: '#f2f2f2', edge: '#ffd23f', center: 'dashed' },
-  curb: { a: '#e63946', b: '#f8f9fa' },
-  wall: { base: '#e9eef5', stripe: '#2f6fed', neon: 0x4fd1ff, height: 1.2, style: 'barrier' },
-  slab: '#8d99ae',
-  ground: { color: '#5d8f4e', y: -0.6 },
-  exposure: 1.0,
-  bloom: { strength: 0.55, radius: 0.6, threshold: 0.82 },
+  fog: { color: 0x1b1032, near: 140, far: 1700 },
+  light: { sun: 0x8f9cff, sunIntensity: 0.5, hemiSky: 0x4a3a8c, hemiGround: 0x30143c, hemiIntensity: 0.85 },
+  road: { asphalt: '#14151c', line: '#e9e9f2', edge: '#ff3fa4', center: 'dashed' },
+  curb: { a: '#ff2d95', b: '#e9e9f2' },
+  wall: { base: '#171922', stripe: '#ff2d95', neon: 0x22e6ff, height: 1.1, style: 'neon' },
+  slab: '#22242e',
+  ground: { color: '#0b0c12', y: -0.6 },
+  exposure: 1.15,
+  bloom: { strength: 0.85, radius: 0.7, threshold: 0.6 },
 };
 
-/** 开发用的示例赛道：一条带发卡弯、S 弯、飞坡和加速带的简单环线。 */
+const FEATURES: TrackFeature[] = [
+  { type: 'boost', at: at('main', 0.45) },
+  { type: 'boost', at: at('west1', 0.2) },
+  { type: 'ramp', at: at('west1', 0.42), len: 24, height: 3, drop: 5 },
+  { type: 'boost', at: at('tunnel', 0.5) },
+  { type: 'boost', at: at('final', 0.45) },
+  { type: 'itemRow', at: at('west1', 0.8) },
+  { type: 'itemRow', at: at('south3', 0.5) },
+  { type: 'itemRow', at: at('east1', 0.5) },
+  { type: 'tunnel', at: at('tunnel', 0), len: 220 },
+];
+
 export const track: TrackDef = {
   id: 'neon-city',
   name: '霓虹都市',
   nameEn: 'NEON CITY',
-  tagline: '难度 3 · 夜晚都市连续弯',
-  difficulty: 2,
+  tagline: '难度 3 · 深夜高架与连续弯',
+  difficulty: 3,
   laps: 2,
   theme: THEME,
-  points: [
-    { x: 0, z: 0 },
-    { x: 0, z: 150 },
-    { x: 0, z: 300 },
-    { x: 80, z: 400 },
-    { x: 200, z: 420 },
-    { x: 320, z: 380 },
-    { x: 380, z: 280 },
-    { x: 360, z: 180 },
-    { x: 280, z: 120 },
-    { x: 220, z: 180 },
-    { x: 160, z: 220 },
-    { x: 110, z: 150 },
-    { x: 120, z: 60 },
-    { x: 80, z: -60 },
-    { x: 0, z: -120 },
-  ],
-  features: [
-    { type: 'boost', at: 1.4 },
-    { type: 'ramp', at: 2.5 },
-    { type: 'itemRow', at: 4.5 },
-    { type: 'boost', at: 5.5 },
-    { type: 'itemRow', at: 10.5 },
-  ],
-  buildScenery(ctx: SceneryContext): SceneryHandle {
-    const geo = new THREE.PlaneGeometry(3000, 3000);
-    geo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshStandardMaterial({ color: ctx.track ? THEME.ground.color : '#5d8f4e', roughness: 1 });
-    const ground = new THREE.Mesh(geo, mat);
-    ground.position.set(150, THEME.ground.y, 150);
-    ground.receiveShadow = true;
-    ctx.scene.add(ground);
-    return {
-      dispose() {
-        ctx.scene.remove(ground);
-        geo.dispose();
-        mat.dispose();
-      },
-    };
+  points: layout.points,
+  features: FEATURES,
+  buildScenery() {
+    return undefined;
   },
 };
