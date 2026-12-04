@@ -2,6 +2,8 @@
   "name": "qqspeed-3d",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
+  "packageManager": "pnpm@12.21.0",
   "type": "module",
   "description": "QQ飞车 3D —— 浏览器里的 3D 漂移竞速游戏（Three.js + TypeScript）",
   "scripts": {
