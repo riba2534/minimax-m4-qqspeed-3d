@@ -9,7 +9,9 @@ const BASE_FOV = 64;
 /** 相机离路面至少这么高 */
 const MIN_CLEAR = 1.5;
 /** 离护栏内侧至少这么远（近裁剪面 0.3） */
-const WALL_MARGIN = 0.9;
+const WALL_MARGIN = 1.6;
+/** 发车绕车时贴得近一些：车在发车格靠右，离右护栏只有四米多，离墙太远就绕不开了 */
+const INTRO_WALL_MARGIN = 0.9;
 /** 隧道里相机最高只能到路面以上这么高（不知道顶有多高，按最保守的来） */
 const TUNNEL_CLEAR = 2.5;
 const TUNNEL_MARGIN = 14;
@@ -124,7 +126,7 @@ export class ChaseCamera {
     if (mode === 'intro') {
       const k = 1 - smoothstep(0, INTRO_TIME, this.introT);
       tOrbit = INTRO_ORBIT * k * this.orbitSide;
-      tDist = lerp(tDist, 5.4, k);
+      tDist = lerp(tDist, 4.8, k);
       tHeight = lerp(tHeight, 1.45, k);
       // 绕车时视线锁在车上，车快回到镜头正前方时再慢慢看向前方
       tAhead = lerp(tAhead, 0.4, smoothstep(0, 0.35, k));
@@ -161,7 +163,7 @@ export class ChaseCamera {
     const ground = track.heightAt(this.proj.s);
     if (cy < ground + MIN_CLEAR) cy = ground + MIN_CLEAR;
     // 弯道外侧、贴墙时相机会甩到护栏外面：沿赛道横向推回走廊内
-    const lim = f.hw - WALL_MARGIN;
+    const lim = f.hw - (mode === 'intro' ? INTRO_WALL_MARGIN : WALL_MARGIN);
     const over = this.proj.d - clamp(this.proj.d, -lim, lim);
     if (over !== 0) {
       cx -= f.rx * over;

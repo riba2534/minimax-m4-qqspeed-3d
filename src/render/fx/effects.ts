@@ -363,7 +363,7 @@ export class EffectsImpl implements Effects {
         const sh = rr(0.8, 0.96);
         // 贴地扩散：横向随机散开，往上只是慢慢飘
         this.puff(
-          v.wp[w * 3]! + rr(-0.25, 0.25), v.wp[w * 3 + 1]! - 0.12, v.wp[w * 3 + 2]! + rr(-0.25, 0.25),
+          v.wp[w * 3]! + rr(-0.25, 0.25), v.wp[w * 3 + 1]! + 0.15, v.wp[w * 3 + 2]! + rr(-0.25, 0.25),
           st.vx * 0.35 + rr(-1.4, 1.4), rr(0.3, 1.1), st.vz * 0.35 + rr(-1.4, 1.4),
           0.6, rr(2.6, 4), rr(0.8, 1.4), sh, sh, sh * 1.03, 0.34 + 0.14 * slide,
         );
@@ -391,7 +391,7 @@ export class EffectsImpl implements Effects {
         v.smokeAcc -= 1;
         const w = Math.random() < 0.5 ? 2 : 3;
         const sh = rr(0.78, 0.9);
-        this.puff(v.wp[w * 3]!, v.wp[w * 3 + 1]! - 0.1, v.wp[w * 3 + 2]!, st.vx * 0.3, rr(0.4, 1), st.vz * 0.3, 0.45, rr(1.4, 2.2), rr(0.5, 0.9), sh, sh, sh, 0.24);
+        this.puff(v.wp[w * 3]!, v.wp[w * 3 + 1]! + 0.15, v.wp[w * 3 + 2]!, st.vx * 0.3, rr(0.4, 1), st.vz * 0.3, 0.45, rr(1.4, 2.2), rr(0.5, 0.9), sh, sh, sh, 0.24);
       }
     }
 
@@ -808,7 +808,7 @@ export class EffectsImpl implements Effects {
     const hz = Math.cos(st.heading);
     for (let i = 0; i < 5; i++) {
       const sh = rr(0.82, 0.95);
-      this.puff(st.x - hx * 1.4 + rr(-0.9, 0.9), st.y + 0.15, st.z - hz * 1.4 + rr(-0.9, 0.9), st.vx * 0.3, rr(0.4, 1.2), st.vz * 0.3, 0.5, rr(1.6, 2.4), rr(0.5, 0.9), sh, sh, sh, 0.3);
+      this.puff(st.x - hx * 1.4 + rr(-0.9, 0.9), st.y + 0.45, st.z - hz * 1.4 + rr(-0.9, 0.9), st.vx * 0.3, rr(0.4, 1.2), st.vz * 0.3, 0.5, rr(1.6, 2.4), rr(0.5, 0.9), sh, sh, sh, 0.3);
     }
     for (let i = 0; i < 8; i++) {
       this.spark(st.x - hx * 1.4 + rr(-0.9, 0.9), st.y + 0.1, st.z - hz * 1.4 + rr(-0.9, 0.9), st.vx * 0.3 + rr(-5, 5), rr(1.5, 4.5), st.vz * 0.3 + rr(-5, 5), rr(0.2, 0.4), 0.07, 2.6, 2.0, 0.5, 13, st.y + 0.03);
@@ -850,7 +850,8 @@ export class EffectsImpl implements Effects {
     this.glow(ev.x, y, ev.z, 0, 0, 0, 1.2 + 1.6 * k, 2.2 + 2.4 * k, 0.16, 3.0, 2.3, 1.4, 0.7, FRAME.flare);
     for (let i = 0; i < 3 + Math.round(5 * k); i++) {
       const sh = rr(0.5, 0.72);
-      this.puff(ev.x - ox * 0.4, y, ev.z - oz * 0.4, -ox * rr(0.5, 2.5) + tx * rr(-1.5, 1.5), rr(0.3, 1.2), -oz * rr(0.5, 2.5) + tz * rr(-1.5, 1.5), 0.5, rr(1.5, 2.6), rr(0.5, 1), sh, sh, sh, 0.3);
+      // 烟要带走一部分车速：高速时车一下子就把烟甩到镜头后面去了
+      this.puff(ev.x - ox * 0.4, y, ev.z - oz * 0.4, st.vx * 0.8 - ox * rr(0.5, 2.5) + tx * rr(-1.5, 1.5), rr(0.3, 1.2), st.vz * 0.8 - oz * rr(0.5, 2.5) + tz * rr(-1.5, 1.5), 0.5, rr(1.5, 2.6), rr(0.5, 1), sh, sh, sh, 0.3);
     }
   }
 
@@ -860,7 +861,7 @@ export class EffectsImpl implements Effects {
     const hz = Math.cos(st.heading);
     for (let i = 0; i < 6; i++) {
       const sh = rr(0.7, 0.82);
-      this.puff(st.x + rr(-1, 1) - hx * 1.3, st.y + 0.1, st.z + rr(-1, 1) - hz * 1.3, st.vx * 0.35, rr(0.2, 1), st.vz * 0.35, 0.5, rr(1.4, 2.2), rr(0.45, 0.8), sh, sh * 0.97, sh * 0.92, 0.26);
+      this.puff(st.x + rr(-1, 1) - hx * 1.3, st.y + 0.45, st.z + rr(-1, 1) - hz * 1.3, st.vx * 0.8, rr(0.2, 1), st.vz * 0.8, 0.5, rr(1.4, 2.2), rr(0.45, 0.8), sh, sh * 0.97, sh * 0.92, 0.26);
     }
   }
 
@@ -868,13 +869,14 @@ export class EffectsImpl implements Effects {
     this.floorY = st.y;
     const k = clamp(airTime / 1.2, 0.25, 1);
     const n = Math.round((12 + 18 * k) * Math.max(0.4, this.rate));
-    // 落地尘：贴着地面向四周散开
+    // 落地尘：贴着地面向四周散开。尘要带走大部分车速，高速落地时才能在车边停留片刻，
+    // 不然一瞬间就被甩到镜头后面去了
     for (let i = 0; i < n; i++) {
       const a = Math.random() * TWO_PI;
       const c = Math.cos(a);
       const s = Math.sin(a);
       const sh = rr(0.66, 0.8);
-      this.puff(st.x + c * 1.1, st.y + 0.2, st.z + s * 1.1, c * rr(3, 7) + st.vx * 0.25, rr(0.4, 1.6), s * rr(3, 7) + st.vz * 0.25, 0.7, rr(2.2, 3.4), rr(0.55, 1.05), sh, sh * 0.97, sh * 0.9, 0.36);
+      this.puff(st.x + c * 1.1, st.y + 0.5, st.z + s * 1.1, c * rr(3, 7) + st.vx * 0.85, rr(0.4, 1.6), s * rr(3, 7) + st.vz * 0.85, 0.7, rr(2.2, 3.4), rr(0.55, 1.05), sh, sh * 0.97, sh * 0.9, 0.36);
     }
     this.groundNormal(st);
     this.ring(st.x, st.y + 0.06, st.z, 2, 6 + 6 * k, 0.4, 1.6, 1.6, 1.5, 0.4, this.nx, this.ny, this.nz);

@@ -96,6 +96,8 @@ export class Flames {
 
   end(): void {
     this.mesh.count = this.count;
+    // 没有尾焰时整个网格不画，省一次 draw call
+    this.mesh.visible = this.count > 0;
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }

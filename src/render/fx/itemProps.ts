@@ -252,6 +252,7 @@ export class ItemProps {
       P.ground(b.x, b.y - 1.15, b.z, 2.8 * sc, time * 0.6 + i, FRAME.glow, 1, r, g, bl, 0.28 * k);
     }
     this.boxes.count = n;
+    this.boxes.visible = n > 0;
     this.boxes.instanceMatrix.needsUpdate = true;
     if (this.boxes.instanceColor) this.boxes.instanceColor.needsUpdate = true;
 
@@ -323,6 +324,7 @@ export class ItemProps {
     }
     for (const sl of this.missileSlots) if (!sl.used) sl.id = -1;
     this.missiles.count = mn;
+    this.missiles.visible = mn > 0;
     this.missiles.instanceMatrix.needsUpdate = true;
 
     // ---- 油渍：新出现的摊开，被碾掉或到时间后收拢消失；快消失时闪烁提醒

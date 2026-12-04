@@ -489,6 +489,7 @@ export class Particles {
   commit(): void {
     const count = this.cursor + this.imm;
     this.geometry.instanceCount = count;
+    this.mesh.visible = count > 0;
     if (count === 0) return;
     this.range.count = count * STRIDE;
     this.buffer.clearUpdateRanges();
