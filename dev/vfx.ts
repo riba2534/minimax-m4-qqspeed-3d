@@ -139,7 +139,7 @@ function makeCar(id: number, specIndex: number, s0: number, d0: number): DevCar 
     displace(): void {},
     placeOnGrid(): void {},
   };
-  const model = buildCarModel(spec, spec.paint);
+  const model = buildCarModel(spec, spec.defaultPaint);
   gfx.scene.add(model.root);
   const visual = new CarVisual(model);
   effects.attachVehicle(id, model, { isPlayer: id === 0 });
