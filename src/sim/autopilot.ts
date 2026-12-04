@@ -205,6 +205,8 @@ export class AIVehicle implements Racer {
   }
 
   step(dt: number, race: RaceContext): void {
+    // 发车前原地不动，和玩家一样等倒计时结束
+    if (race.phase === 'grid' || race.phase === 'countdown') return;
     this.auto.drive(this.state, this.spec, this.id, dt, race, this.rubber);
   }
 

@@ -251,6 +251,30 @@ describe('比赛流程', () => {
     expect(race.player!.state.x).toBeCloseTo(x0, 6);
   });
 
+  it('倒计时期间 AI 也原地不动，出发后才起步', () => {
+    const racers: RacerSetup[] = [0, 1, 2].map((i) => ({
+      name: `AI${i}`,
+      kind: 'ai' as const,
+      spec: CAR_SPECS[i]!,
+      paint: '#fff',
+      skill: 0.9,
+    }));
+    const race = new Race({ track, mode: 'speed', laps: 1, racers });
+    race.startCountdown();
+    const before = race.racers.map((r) => ({ x: r.state.x, z: r.state.z }));
+    for (let i = 0; i < 2.5 / DT; i++) race.step(DT);
+    expect(race.phase).toBe('countdown');
+    race.racers.forEach((r, i) => {
+      expect(r.state.speed).toBe(0);
+      expect(r.state.x).toBe(before[i]!.x);
+      expect(r.state.z).toBe(before[i]!.z);
+    });
+    for (let i = 0; i < 1 / DT; i++) race.step(DT);
+    expect(race.phase).toBe('racing');
+    for (let i = 0; i < 2 / DT; i++) race.step(DT);
+    expect(race.racers.every((r) => r.state.speed > 10)).toBe(true);
+  });
+
   it('AI 能跑完全程，排名按进度排序', () => {
     const racers: RacerSetup[] = [0, 1, 2, 3, 4, 5].map((i) => ({
       name: `AI${i}`,
