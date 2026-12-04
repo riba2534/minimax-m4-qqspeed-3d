@@ -1,5 +1,6 @@
 import type { SceneryContext, SceneryHandle, TrackDef } from '../types';
 import { LAYOUT_FEATURES, LAYOUT_POINTS } from './layout';
+import { buildScenery } from './scenery';
 import { THEME } from './theme';
 
 export const track: TrackDef = {
@@ -12,7 +13,7 @@ export const track: TrackDef = {
   theme: THEME,
   points: LAYOUT_POINTS,
   features: LAYOUT_FEATURES,
-  buildScenery(_ctx: SceneryContext): SceneryHandle {
-    return { dispose() {} };
+  buildScenery(ctx: SceneryContext): SceneryHandle {
+    return buildScenery(ctx);
   },
 };
