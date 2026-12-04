@@ -686,8 +686,9 @@ async function main() {
   // ---- 24. 接口限流
   await sleep(5500);
   const roomHits = [];
-  for (let i = 0; i < 6; i++) roomHits.push((await fetch(`${BASE}/rooms`)).status);
-  check(same(roomHits, [200, 200, 200, 200, 200, 429]), '/rooms 突发 5 条，第 6 条被限流');
+  for (let i = 0; i < 16; i++) roomHits.push((await fetch(`${BASE}/rooms`)).status);
+  // 桶容量 10、每秒补 3 条：前 10 条都放行，后面 6 条里至少有一条被限流（线上有网络延迟，不去卡第几条）
+  check(roomHits.slice(0, 10).every((s) => s === 200) && roomHits.slice(10).includes(429), '/rooms 突发 16 条，前 10 条放行，之后被限流');
   const healthHits = [];
   for (let i = 0; i < 21; i++) healthHits.push((await fetch(`${BASE}/health`)).status);
   check(healthHits.slice(0, 20).every((s) => s === 200) && healthHits[20] === 429, '/health 突发 20 条，第 21 条被限流');
