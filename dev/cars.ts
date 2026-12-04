@@ -4,8 +4,9 @@
  *   /dev/cars.html                    六辆车排成两行，左上角打印每辆车的 draw call 和三角形数
  *       &paint=<0-5>                    所有车统一换成各自涂装表里的第 N 个颜色
  *   /dev/cars.html?car=<id>&view=34   单辆细看。view = front | side | rear | top | 34（前 3/4）| r34（后 3/4）
+ *       34r / r34r 是从车的右侧（-x）看过去的同一机位
  *       &paint=<0-5 或 #rrggbb>  &steer=-1..1
- *   /dev/cars.html?viewer=1&car=<id>&yaw=<度>&auto=0   车库展台（createCarViewer）
+ *   /dev/cars.html?viewer=1&car=<id>&yaw=<度>&auto=0   车库展台（createCarViewer）；加 &lose=1 模拟 WebGL 上下文丢失并恢复
  *   /dev/cars.html?viewer=1&stress=30                   先反复创建 / 销毁展台 30 次，再正常展示
  *
  * 页面渲染出第一帧后把 window.__ready 设为 true，配合 scripts/shot.mjs 截图。
@@ -145,6 +146,8 @@ function single(spec: CarSpec, paint: string): void {
     top: [0, 10.5, 0.01],
     '34': [5.4, 2.5, 6.6],
     r34: [5.4, 2.5, -6.6],
+    '34r': [-5.4, 2.5, 6.6],
+    r34r: [-5.4, 2.5, -6.6],
     low: [4.6, 0.45, 6.6],
   };
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 300);
@@ -196,7 +199,20 @@ async function viewer(): Promise<void> {
     fire('pointermove', cx + dx);
     fire('pointerup', cx + dx);
   }
-  info.textContent = `展台 · ${spec.name} ${spec.id}${stress ? `\n反复创建 / 销毁 ${created} 次，收到上下文丢失事件 ${lost} 次` : ''}`;
+  // ?lose=1：用 WEBGL_lose_context 模拟移动端切后台——先丢失上下文，半秒后恢复
+  let restored = 0;
+  if (q.get('lose') === '1') {
+    const ext = (canvas.getContext('webgl2') as WebGL2RenderingContext | null)?.getExtension('WEBGL_lose_context');
+    if (ext) {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      ext.loseContext();
+      await new Promise((r) => setTimeout(r, 500));
+      ext.restoreContext();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      restored = 1;
+    }
+  }
+  info.textContent = `展台 · ${spec.name} ${spec.id}${stress ? `\n反复创建 / 销毁 ${created} 次，收到上下文丢失事件 ${lost} 次` : ''}${restored ? '\n已模拟上下文丢失并恢复 1 次' : ''}`;
   window.addEventListener('resize', () => v.resize());
 }
 
