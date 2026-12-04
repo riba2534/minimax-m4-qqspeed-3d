@@ -239,6 +239,8 @@ export interface HudSnapshot {
   fogged: boolean;
   /** 被闪电减速（道具） */
   shocked: boolean;
+  /** 本机没有参赛（联机比赛进行中才加入，在观战） */
+  spectating: boolean;
   standings: Standing[];
 }
 

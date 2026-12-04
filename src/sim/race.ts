@@ -374,6 +374,7 @@ export class Race implements RaceContext {
       stunned: (st?.stun ?? 0) > 0,
       fogged: (st?.fog ?? 0) > 0,
       shocked: (st?.shock ?? 0) > 0,
+      spectating: !p,
       standings: this.standings,
     };
   }
