@@ -256,7 +256,9 @@ export class App {
     try {
       const selfId = this.net.selfId;
       // 比赛已经进行了一会儿才收到开赛报文（中途加入、标签页在后台）：不再从发车格起步，改成观战
-      const late = -msUntilStart(this.net, start.startAt) / 1000;
+      // 优先用服务器给的「本局已进行多久」（开赛广播是 0，中途加入补发的带实际值）：
+      // 自己对时在弱网下可能差好几秒，会把房主误判成迟到的人
+      const late = typeof start.elapsed === 'number' ? start.elapsed / 1000 : -msUntilStart(this.net, start.startAt) / 1000;
       const spectate = late > SPECTATE_AFTER_S || !start.players.some((p) => p.id === selfId);
       const racers: RacerSetup[] = start.players.map((p) => ({
         name: p.name,

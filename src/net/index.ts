@@ -231,6 +231,9 @@ export function createNetClient(handlers: NetHandlers, options: { cid?: string }
   // /health 的样本优先；它一直不通时退而用 WebSocket 心跳的样本
   const healthClock = new ServerClock();
   const wsClock = new ServerClock();
+  // 两路样本（/health 探测和 WebSocket 心跳）合在一起，挑往返延迟最小的那次来对时：
+  // 弱网下单独一路可能一直很慢，合起来更容易碰到一次快的
+  const clock = new ServerClock();
   const listeners = new Set<(state: NetState) => void>();
 
   let status: NetStatus = 'idle';
@@ -300,6 +303,7 @@ export function createNetClient(handlers: NetHandlers, options: { cid?: string }
     const body: unknown = await res.json();
     const t1 = nowMs();
     if (!isRecord(body) || body.ok !== true || typeof body.now !== 'number') throw new Error('服务器响应异常');
+    clock.add(t0, t1, body.now);
     return healthClock.add(t0, t1, body.now);
   }
 
@@ -339,7 +343,7 @@ export function createNetClient(handlers: NetHandlers, options: { cid?: string }
   }
 
   function serverNowMs(): number {
-    return (healthClock.synced ? healthClock : wsClock).now();
+    return clock.now();
   }
 
   // ---- 房间连接
@@ -516,6 +520,7 @@ export function createNetClient(handlers: NetHandlers, options: { cid?: string }
           seed: msg.seed,
           fillAI: msg.fillAI,
           startAt: msg.startAt,
+          elapsed: msg.elapsed,
           players: msg.players,
         };
         // 断线重连后服务器会把本局的开赛信息再发一遍：同一局只通知一次
@@ -540,7 +545,10 @@ export function createNetClient(handlers: NetHandlers, options: { cid?: string }
         break;
       }
       case 'pong':
-        if (typeof msg.c === 'number' && typeof msg.now === 'number') rtt = Math.round(wsClock.add(msg.c, nowMs(), msg.now));
+        if (typeof msg.c === 'number' && typeof msg.now === 'number') {
+          clock.add(msg.c, nowMs(), msg.now);
+          rtt = Math.round(wsClock.add(msg.c, nowMs(), msg.now));
+        }
         break;
       case 'error':
         onServerError(typeof msg.code === 'string' ? msg.code : '', typeof msg.msg === 'string' ? msg.msg : '操作失败');

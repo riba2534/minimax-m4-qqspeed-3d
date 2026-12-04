@@ -361,6 +361,7 @@ async function main() {
   const startA = await a.next('start');
   const startB = await b.next('start');
   check(!!startA && !!startB && startA.startAt === startB.startAt, '两边收到的 startAt 相同');
+  check(!!startA && startA.elapsed === 0, '开赛广播里本局已进行时间为 0');
   check(!!startA && startA.startAt - before >= 4000 && startA.startAt - before <= 6000, 'startAt 在服务器时间 5 秒之后');
   check(!!startA && startA.trackId === 'sakura-avenue' && startA.laps === 3 && startA.mode === 'speed', '开赛信息带赛道、圈数、模式');
   check(!!startA && startA.fillAI === 4, '补 AI 的数量被限制在 6 人以内（2 人 + 4）');
@@ -425,6 +426,7 @@ async function main() {
   const cStart = await c.next('start');
   check(cRoom?.room?.phase === 'racing' && cRoom.room.players === 3, '比赛中途加入的人看到房间在比赛中');
   check(!!cStart && cStart.startAt === startA.startAt, '迟到的人补发同一份开赛信息');
+  check(!!cStart && cStart.elapsed > 0 && cStart.elapsed < 60000, '补发的开赛信息带着本局已进行的时间');
   check(!!cStart && !cStart.players.some((p) => p.id === cId) && cStart.players.length === 2, '迟到的人不在本局名单里');
   check((await b.next('room', (m) => m.players.length === 3)) !== null, '其他人看到迟到者进了房间');
   c.send({ t: 'e', e: { type: 'finish', time: 9, rank: 1 } });

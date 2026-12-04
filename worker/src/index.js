@@ -406,7 +406,7 @@ export class RoomDO {
   }
 
   /** 本局比赛的开赛报文（NetStart）。名单用开赛时的快照，中途改昵称不影响它 */
-  startInfo() {
+  startInfo(elapsed = 0) {
     const r = this.room;
     const race = r.race;
     return {
@@ -417,6 +417,9 @@ export class RoomDO {
       seed: race.seed,
       fillAI: race.fillAI,
       startAt: race.startAt,
+      // 本局已经进行了多久（毫秒，服务器算的）。开赛广播是 0；中途加入、重连补发时带着已进行的时间，
+      // 客户端不用靠自己对时来判断「来晚了多久」
+      elapsed,
       players: race.players.map((p) => ({ ...p, ready: true, isHost: p.id === race.hostId })),
     };
   }
@@ -846,7 +849,7 @@ export class RoomDO {
     await this.save();
     this.broadcastRoom();
     // 比赛中途进来的：补发本局开赛信息（startAt 已经过去），他观战到下一局
-    if (this.room.phase === 'racing') this.send(ws, { t: 'start', ...this.startInfo() });
+    if (this.room.phase === 'racing') this.send(ws, { t: 'start', ...this.startInfo(Math.max(0, Date.now() - this.room.race.startAt)) });
     await this.scheduleAlarm();
   }
 
@@ -997,7 +1000,8 @@ export class RoomDO {
         if (!race || !race.roster.includes(me.id)) return;
         const time = e.time;
         if (typeof time !== 'number' || !Number.isFinite(time) || time < 5) return;
-        if (time > (now - race.startAt) / 1000 + 2) return;
+        // 客户端的对时在弱网下会差几秒，自己的计时可能比服务器快，放宽到 10 秒
+        if (time > (now - race.startAt) / 1000 + 10) return;
         if (typeof e.rank !== 'number' || !Number.isFinite(e.rank)) return;
         out = { type: 'finish', time, rank: Math.min(MAX_PLAYERS, Math.max(1, Math.round(e.rank))) };
         break;

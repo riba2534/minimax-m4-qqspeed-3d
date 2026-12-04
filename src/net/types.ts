@@ -37,6 +37,8 @@ export interface NetStart {
   fillAI: number;
   /** 服务器时间戳（毫秒）：这一刻所有车同时出发 */
   startAt: number;
+  /** 本局已经进行了多久（毫秒，服务器算的）：开赛广播是 0，中途加入或重连补发时带着已进行的时间 */
+  elapsed?: number;
   players: RoomPlayer[];
 }
 

@@ -18,7 +18,7 @@ import type { NetEvent, NetPose, NetStart, RoomInfo, RoomPlayer } from './types'
  * 服务器 → 客户端
  *   { t: 'welcome', id, now, v }                           连上：玩家 id、服务器时间、协议版本
  *   { t: 'room', room: RoomInfo | null, players }          房间状态；room 为 null 表示已不在房间
- *   { t: 'start', ...NetStart }                            开赛；迟到的人会补发同一份（startAt 已过去）
+ *   { t: 'start', ...NetStart }                            开赛；迟到的人会补发同一份（startAt 已过去，elapsed 是本局已进行的毫秒数）
  *   { t: 'p', id, d }                                      别人的位姿
  *   { t: 'e', id, e }                                      别人的事件
  *   { t: 'pong', c, now }                                  心跳应答
@@ -184,6 +184,7 @@ export function isNetStart(v: unknown): v is NetStart {
     isCount(v.seed) &&
     isCount(v.fillAI) &&
     isCount(v.startAt) &&
+    (v.elapsed === undefined || isCount(v.elapsed)) &&
     Array.isArray(v.players) &&
     v.players.every(isRoomPlayer)
   );
