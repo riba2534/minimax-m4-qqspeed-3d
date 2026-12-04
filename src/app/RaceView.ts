@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { GameAudio } from '../audio';
 import { buildCarModel } from '../cars';
-import { angleDiff, clamp } from '../core/math';
+import { angleDiff, clamp, mod } from '../core/math';
 import { Rng, hashString } from '../core/rng';
 import type { NetClient, NetEvent, NetPose } from '../net/types';
 import { CarVisual } from '../render/carVisual';
@@ -12,6 +12,7 @@ import { applyTheme, type Environment } from '../render/sky';
 import { buildTrackVisual, type TrackVisual } from '../render/trackMesh';
 import { PHYS } from '../sim/physics';
 import { Race, type RaceConfig } from '../sim/race';
+import type { Racer } from '../sim/racer';
 import type { Track } from '../sim/track';
 import { emptyInput, type BoostKind, type InputState, type RaceEvent, type VehicleState } from '../sim/types';
 import type { SceneryHandle, TrackDef } from '../tracks/types';
@@ -34,6 +35,8 @@ export interface RaceViewHooks {
 export class RaceView {
   readonly race: Race;
   readonly track: Track;
+  /** 本局实际跑的赛道名（联机时是房间选的赛道，不是本机菜单里选的） */
+  readonly trackName: string;
   input: InputState = emptyInput();
 
   private visuals: CarVisual[] = [];
@@ -53,6 +56,10 @@ export class RaceView {
   private netIds = new Map<number, string>();
   private poseTimer = 0;
   private proj = { idx: -1, s: 0, d: 0 };
+  private def: TrackDef;
+  /** 每帧复用的对象：HUD 视图、引擎声参数，避免每帧新建 */
+  private hudState: HudView = { mode: 'speed', minimap: [], bounds: { minX: 0, maxX: 0, minZ: 0, maxZ: 0 }, cars: [], tags: [], fps: 0, touch: false };
+  private engineState = { speed01: 0, throttle: false, boosting: false, airborne: false, active: false };
 
   constructor(
     private gfx: Gfx,
@@ -63,6 +70,8 @@ export class RaceView {
     private hooks: RaceViewHooks,
   ) {
     this.track = track;
+    this.def = def;
+    this.trackName = def.name;
     this.race = new Race({ ...cfg, track });
     const { scene, camera, quality } = gfx;
 
@@ -83,7 +92,9 @@ export class RaceView {
       const model = buildCarModel(r.spec, r.paint);
       scene.add(model.root);
       const vis = new CarVisual(model);
-      vis.sync(r.state);
+      // 远端车不走插值：先直接摆到发车格，否则第一帧会从世界原点滑过来
+      if (r.kind === 'remote') vis.updateRemote(r.state, 0, track);
+      else vis.sync(r.state);
       this.visuals.push(vis);
       this.effects.attachVehicle(r.id, model, { isPlayer: r.kind === 'player' });
     }
@@ -91,6 +102,63 @@ export class RaceView {
     const p = this.race.player;
     if (p) this.cam.snap(p.state);
     this.effects.syncItems(this.race.items);
+    this.precompile();
+  }
+
+  /**
+   * 预编译着色器。粒子、尾焰、护盾这些效果开局时都是隐藏的，第一次漂移、第一次放氮气时才现场编译会卡一帧。
+   * 带着后期时要把渲染目标绑上再编译：往画布渲染和往缓冲渲染用的色调映射、色彩空间不同，编出来的不是同一套。
+   */
+  private precompile(): void {
+    const renderer = this.gfx.renderer;
+    const target = this.gfx.post ? new THREE.WebGLRenderTarget(4, 4) : null;
+    try {
+      if (target) renderer.setRenderTarget(target);
+      renderer.compile(this.gfx.scene, this.gfx.camera);
+    } catch (e) {
+      console.warn('[race] 着色器预编译失败，开赛时再编译', e);
+    } finally {
+      if (target) {
+        renderer.setRenderTarget(null);
+        target.dispose();
+      }
+    }
+  }
+
+  /** WebGL 上下文恢复后：环境贴图是烘焙出来的渲染目标，GL 句柄已经丢了，重新烘焙一次 */
+  rebuildEnvironment(): void {
+    this.env.dispose();
+    this.env = applyTheme(this.gfx.scene, this.gfx.renderer, this.def.theme, this.gfx.quality);
+  }
+
+  /**
+   * 观战：把比赛快进到当前时刻（联机中途加入时用），AI 的位置和圈数才和别人的画面一致。
+   * 这期间产生的事件全部丢掉。
+   */
+  fastForward(seconds: number): void {
+    const race = this.race;
+    if (race.phase === 'grid') race.startCountdown();
+    const steps = Math.round(seconds / PHYS.DT);
+    for (let i = 0; i < steps; i++) {
+      race.step(PHYS.DT);
+      race.drainEvents();
+    }
+    for (let i = 0; i < this.visuals.length; i++) {
+      const r = race.racers[i]!;
+      if (r.kind === 'remote') continue;
+      this.visuals[i]!.sync(r.state);
+      this.visuals[i]!.snap();
+    }
+    const target = this.cameraTarget();
+    if (target) this.cam.snap(target.state);
+  }
+
+  /** 相机跟的车：本机玩家；观战时跟排第一的 */
+  private cameraTarget(): Racer | null {
+    const p = this.race.player;
+    if (p) return p;
+    const rs = this.race.racers;
+    return rs.find((r) => r.state.rank === 1) ?? rs[0] ?? null;
   }
 
   /** 这场比赛是不是联机 */
@@ -114,18 +182,23 @@ export class RaceView {
     const racer = this.net ? this.race.racers.find((r) => this.netIds.get(r.id) === playerId) : undefined;
     if (!racer || racer.kind !== 'remote') return;
     const st = racer.state;
+    const L = this.track.length;
+    // 对方报的速度只用于碰撞和演出，夹一个上限，免得异常值把本机的车撞飞
+    const sp = clamp(pose.sp, 0, 130);
+    // 位姿里没有方向盘角度：按车头朝向的变化率估一个，前轮和侧倾才跟得上
+    const yawRate = angleDiff(st.heading, pose.h) / 0.05;
+    st.steer = clamp(-yawRate / 2.2, -1, 1);
     st.x = pose.x;
     st.y = pose.y;
     st.z = pose.z;
     st.heading = pose.h;
     st.velAng = pose.va;
-    st.speed = pose.sp;
-    st.vx = Math.sin(pose.va) * pose.sp;
-    st.vz = Math.cos(pose.va) * pose.sp;
+    st.speed = sp;
+    st.vx = Math.sin(pose.va) * sp;
+    st.vz = Math.cos(pose.va) * sp;
     st.vy = 0;
-    st.fwdSpeed = pose.sp;
+    st.fwdSpeed = sp;
     st.slip = angleDiff(pose.h, pose.va);
-    st.steer = clamp(pose.dd, -1, 1);
     st.drifting = pose.dr === 1;
     st.driftDir = pose.dd;
     st.nitroTime = pose.nt;
@@ -135,11 +208,16 @@ export class RaceView {
     st.stun = pose.st;
     st.shield = pose.sh;
     st.fog = pose.fog;
-    st.s = pose.s;
+    st.s = mod(pose.s, L);
     st.d = pose.d;
     this.track.project(st.x, st.z, st.idx, this.proj);
     st.idx = this.proj.idx;
     st.grounded = st.y - this.track.heightAt(st.s) < 0.4;
+    // 圈数以对方报的为准（每条报文最多变化一圈），不再由本机按 s 的跳变推断
+    const lap = clamp(Math.round(pose.lap), -1, this.race.totalLaps);
+    if (Math.abs(lap - st.lap) <= 1) st.lap = lap;
+    st.progress = st.lap * L + st.s;
+    if (pose.fin === 1) this.race.remoteFinished(racer.id, null);
   }
 
   /** 收到别的玩家的事件，转成本地事件走同一套特效 / 界面 */
@@ -154,8 +232,8 @@ export class RaceView {
         this.handleEvent({ type: 'shieldBlock', racer: racer.id });
         break;
       case 'finish':
-        // 对方的完赛时间以他那边为准
-        if (racer.state.finished) racer.state.finishTime = ev.time;
+        // 对方的完赛时间以他那边为准。事件通常比让本机判出完赛的那帧位姿先到
+        this.race.remoteFinished(racer.id, ev.time);
         break;
       default:
         // 联机只有竞速，道具和聊天事件这里不处理
@@ -168,8 +246,9 @@ export class RaceView {
     const idx = this.race.racers.findIndex((r) => this.netIds.get(r.id) === playerId);
     if (idx < 0) return;
     const racer = this.race.racers[idx]!;
-    this.netIds.delete(racer.id);
+    // 先移出比赛，成功了才删映射：本机玩家的车移不出去，映射要留着
     if (!this.race.removeRacer(racer.id)) return;
+    this.netIds.delete(racer.id);
     this.visuals[idx]?.dispose();
     this.visuals.splice(idx, 1);
   }
@@ -196,8 +275,8 @@ export class RaceView {
     };
   }
 
-  /** paused 时物理和动画都停住，但画面照常渲染 */
-  update(dt: number, paused: boolean): void {
+  /** paused 时物理和动画都停住，但画面照常渲染。render 为 false 时只推进不画（标签页在后台） */
+  update(dt: number, paused: boolean, render = true): void {
     const race = this.race;
     const p = race.player;
     const adt = paused ? 0 : dt;
@@ -242,13 +321,13 @@ export class RaceView {
       else this.visuals[i]!.update(r.state, alpha, adt, this.track);
     }
     this.effects.update(adt, race.racers);
-    this.effects.syncItems(race.items);
+    if (race.mode === 'item') this.effects.syncItems(race.items);
     this.trackVisual.update(adt);
     this.scenery?.update?.(adt, this.gfx.camera);
 
     // 相机跟本机玩家；联机观战（迟到者）时跟排第一的车
     let boost = 0;
-    const target = p ?? race.racers[0];
+    const target = this.cameraTarget();
     if (target) {
       const st = target.state;
       boost = st.nitroTime > 0 ? 1 : st.boostTime > 0 ? 0.6 : clamp((st.speed - target.spec.topSpeed) / 15, 0, 0.5);
@@ -258,19 +337,19 @@ export class RaceView {
     }
     if (p) {
       const st = p.state;
-      this.audio.setEngine({
-        speed01: st.speed / p.spec.topSpeed,
-        throttle: st.throttle,
-        boosting: st.nitroTime > 0 || st.boostTime > 0,
-        airborne: !st.grounded,
-        active: race.phase === 'racing' && !st.finished,
-      });
+      const e = this.engineState;
+      e.speed01 = st.speed / p.spec.topSpeed;
+      e.throttle = st.throttle;
+      e.boosting = st.nitroTime > 0 || st.boostTime > 0;
+      e.airborne = !st.grounded;
+      e.active = race.phase === 'racing' && !st.finished;
+      this.audio.setEngine(e);
       this.audio.setDrift(st.drifting && st.grounded ? clamp(Math.abs(st.slip) / 0.6, 0.25, 1) : 0);
       this.audio.setNitro(st.nitroTime > 0);
     }
     this.env.update(this.gfx.camera, this.focus);
     this.gfx.post?.setBoost(boost);
-    this.gfx.render(dt);
+    if (render) this.gfx.render(dt);
   }
 
   private handleEvent(ev: RaceEvent): void {
@@ -279,6 +358,11 @@ export class RaceView {
     this.effects.onEvent(ev, this.race.racers);
 
     if (mine) {
+      // 完赛后车交给自动驾驶巡航：它发的喷、漂移、落地等事件只做视觉，不再当成玩家操作广播和出声
+      if (p!.state.finished && ev.type !== 'finish') {
+        this.hooks.onEvent(ev);
+        return;
+      }
       switch (ev.type) {
         case 'countdown':
           this.audio.sfx('countdown');
@@ -338,6 +422,8 @@ export class RaceView {
           break;
         case 'reset':
           this.audio.sfx('reset');
+          // 复位是瞬移：把车模的插值起点对平，否则这一帧会画在墙边和赛道中央之间
+          this.visuals[this.race.racers.findIndex((r) => r.id === ev.racer)]?.snap();
           break;
       }
     } else if (ev.type === 'itemHit' && p && ev.racer !== p.id) {
@@ -346,42 +432,53 @@ export class RaceView {
     this.hooks.onEvent(ev);
   }
 
-  /** HUD 需要的小地图、车位和名牌 */
+  /** HUD 需要的小地图、车位和名牌。数组和对象常驻、原地改写，界面每帧读完就丢 */
   hudView(fps: number, touch: boolean): HudView {
     const cam = this.gfx.camera;
     const w = this.gfx.width;
     const h = this.gfx.height;
-    const tags: HudView['tags'] = [];
+    const view = this.hudState;
+    const cars = view.cars;
+    const tags = view.tags;
+    let nc = 0;
+    let nt = 0;
     for (const r of this.race.racers) {
-      if (r.kind === 'player') continue;
       const st = r.state;
+      let c = cars[nc];
+      if (!c) {
+        c = { id: 0, x: 0, z: 0, isPlayer: false, paint: '' };
+        cars[nc] = c;
+      }
+      c.id = r.id;
+      c.x = st.x;
+      c.z = st.z;
+      c.isPlayer = r.kind === 'player';
+      c.paint = r.paint;
+      nc++;
+      if (r.kind === 'player') continue;
       const v = this.v3.set(st.x, st.y + 1.9, st.z).project(cam);
       const dist = Math.hypot(st.x - cam.position.x, st.z - cam.position.z);
-      const visible = v.z > -1 && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 && dist < 80;
-      tags.push({
-        id: r.id,
-        name: r.name,
-        rank: st.rank,
-        x: (v.x * 0.5 + 0.5) * w,
-        y: (-v.y * 0.5 + 0.5) * h,
-        visible,
-      });
+      let t = tags[nt];
+      if (!t) {
+        t = { id: 0, name: '', rank: 0, x: 0, y: 0, visible: false };
+        tags[nt] = t;
+      }
+      t.id = r.id;
+      t.name = r.name;
+      t.rank = st.rank;
+      t.x = (v.x * 0.5 + 0.5) * w;
+      t.y = (-v.y * 0.5 + 0.5) * h;
+      t.visible = v.z > -1 && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 && dist < 80;
+      nt++;
     }
-    return {
-      mode: this.race.mode,
-      minimap: this.track.minimap,
-      bounds: this.track.bounds,
-      cars: this.race.racers.map((r) => ({
-        id: r.id,
-        x: r.state.x,
-        z: r.state.z,
-        isPlayer: r.kind === 'player',
-        paint: r.paint,
-      })),
-      tags,
-      fps,
-      touch,
-    };
+    cars.length = nc;
+    tags.length = nt;
+    view.mode = this.race.mode;
+    view.minimap = this.track.minimap;
+    view.bounds = this.track.bounds;
+    view.fps = fps;
+    view.touch = touch;
+    return view;
   }
 
   dispose(): void {
