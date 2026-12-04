@@ -20,20 +20,6 @@ import type { ScreenName, UI, UIContext } from './types';
 
 export type * from './types';
 
-/** 联机大厅能不能用：拿一个游离容器试建一次，能建就立刻销毁 */
-function probeLobby(ctx: UIContext): boolean {
-  try {
-    const handle = ctx.actions.createLobby(document.createElement('div'));
-    if (!handle) return false;
-    handle.dispose();
-    return true;
-  } catch (err) {
-    // 构造时抛异常不算「没有联机」：入口照常显示，点进去再由大厅界面报错
-    console.warn('[ui] 探测联机大厅失败：', err);
-    return true;
-  }
-}
-
 /**
  * 界面入口。界面只通过 ctx.actions 发起操作；App 通过 show / progress / hud / onRaceEvent 驱动。
  * 所有界面都建在 root 里的一个 .qq-ui 容器中，尺寸用 --u 等比缩放。
@@ -67,14 +53,19 @@ export function createUI(root: HTMLElement, ctx: UIContext): UI {
   const host: ScreenHost = {
     attachViewer(slot: HTMLElement): void {
       if (!viewer) {
+        // 展台要求画布已经挂在 DOM 里
+        const canvas = document.createElement('canvas');
+        slot.append(canvas);
         try {
-          viewer = ctx.createCarViewer(document.createElement('canvas'));
+          viewer = ctx.createCarViewer(canvas);
         } catch (err) {
           // 没有 WebGL 之类的极端情况：菜单照常能用，只是没有 3D 展台
+          canvas.remove();
           console.warn('[ui] 3D 展台创建失败：', err);
           return;
         }
       }
+      // 展台可能把画布换成一块新的：以后一律用 viewer.canvas，不持有传进去的那块
       slot.append(viewer.canvas);
       viewer.resize();
     },
@@ -88,7 +79,6 @@ export function createUI(root: HTMLElement, ctx: UIContext): UI {
       box.style.setProperty('--accent-rgb', `${r}, ${g}, ${b}`);
       box.style.setProperty('--accent-ink', lum > 0.55 ? '#06101f' : '#ffffff');
     },
-    lobbyAvailable: probeLobby(ctx),
     go(screen: ScreenName): void {
       show(screen);
     },

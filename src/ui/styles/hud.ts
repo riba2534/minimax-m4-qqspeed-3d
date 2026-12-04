@@ -24,8 +24,55 @@ export const HUD_CSS = `
 .qq-fx-nitro { background: radial-gradient(ellipse at 50% 56%, transparent 52%, rgba(255, 150, 40, 0.4) 100%); }
 .qq-fx-boost { background: radial-gradient(ellipse at 50% 56%, transparent 60%, rgba(var(--cyan-rgb), 0.3) 100%); }
 .qq-fx-flash { background: radial-gradient(ellipse at 50% 50%, rgba(255, 255, 255, 0.2), rgba(255, 120, 180, 0.75)); transition: none; }
+/* 迷雾：盖住 3D 画面、露出 HUD 控件。中间留一点通透，漂移时还能看到自己的车 */
+.qq-fx-fog {
+  overflow: hidden;
+  transition: opacity 0.45s var(--ease-out);
+  background: radial-gradient(ellipse at 50% 56%, rgba(214, 222, 234, 0.5) 0%, rgba(200, 210, 224, 0.82) 55%, rgba(182, 193, 210, 0.95) 100%);
+  -webkit-backdrop-filter: blur(calc(var(--u) * 7));
+  backdrop-filter: blur(calc(var(--u) * 7));
+}
+.qq-fx-fog::before, .qq-fx-fog::after {
+  content: '';
+  position: absolute;
+  top: -10%;
+  bottom: -10%;
+  left: -40%;
+  right: -40%;
+  background:
+    radial-gradient(ellipse 26% 40% at 18% 38%, rgba(246, 249, 253, 0.85), transparent 100%),
+    radial-gradient(ellipse 30% 34% at 58% 64%, rgba(236, 241, 248, 0.8), transparent 100%),
+    radial-gradient(ellipse 24% 30% at 84% 30%, rgba(246, 249, 253, 0.75), transparent 100%);
+  animation: qq-fog 5.5s var(--ease-in-out) infinite alternate;
+  will-change: transform;
+}
+.qq-fx-fog::after {
+  background:
+    radial-gradient(ellipse 30% 30% at 30% 70%, rgba(240, 244, 250, 0.75), transparent 100%),
+    radial-gradient(ellipse 28% 38% at 72% 42%, rgba(246, 249, 253, 0.8), transparent 100%);
+  animation-duration: 8s;
+  animation-direction: alternate-reverse;
+}
+@keyframes qq-fog { from { transform: translateX(-7%); } to { transform: translateX(7%); } }
+/* 电击：屏幕边缘的电光闪烁 + 两侧的闪电 */
+.qq-fx-shock { background: radial-gradient(ellipse at 50% 50%, transparent 46%, rgba(110, 200, 255, 0.5) 80%, rgba(255, 240, 120, 0.8) 100%); }
+.qq-hud.qq-shocked .qq-fx-shock { animation: qq-zap 0.28s steps(1, end) infinite; }
+@keyframes qq-zap { 0% { opacity: 1; } 25% { opacity: 0.3; } 50% { opacity: 0.85; } 75% { opacity: 0.12; } 100% { opacity: 1; } }
+.qq-zap { position: absolute; top: 26%; width: calc(var(--u) * 92); height: calc(var(--u) * 92); opacity: 0; }
+.qq-zap-l { left: 13%; top: 32%; }
+.qq-zap-r { right: 8%; top: 28%; }
+.qq-hud.qq-shocked .qq-zap { animation: qq-zap-bolt 0.5s steps(1, end) infinite; }
+.qq-hud.qq-shocked .qq-zap-r { animation-delay: -0.23s; }
+@keyframes qq-zap-bolt {
+  0% { opacity: 1; transform: scale(1) rotate(-8deg); }
+  30% { opacity: 0; }
+  55% { opacity: 0.9; transform: scale(1.18) rotate(6deg); }
+  80% { opacity: 0; }
+  100% { opacity: 1; transform: scale(1) rotate(-8deg); }
+}
 .qq-hud.qq-stunned .qq-fx-stun,
 .qq-hud.qq-wrongway .qq-fx-wrong,
+.qq-hud.qq-fogged .qq-fx-fog,
 .qq-hud.qq-nitro-on .qq-fx-nitro,
 .qq-hud.qq-boost-on .qq-fx-boost { opacity: 1; }
 .qq-hud.qq-nitro-on .qq-fx-nitro { animation: qq-pulse 0.5s var(--ease-in-out) infinite alternate; }
@@ -295,6 +342,9 @@ export const HUD_CSS = `
 .qq-chip-shield { display: none; }
 .qq-chip-shield.on { display: grid; color: #06101f; }
 .qq-chip-shield.on::before { background: linear-gradient(100deg, #7af0ff, #3dffb0); border-color: transparent; box-shadow: 0 0 calc(var(--g) * 14) rgba(61, 255, 176, 0.7); }
+.qq-chip-shock { display: none; }
+.qq-chip-shock.on { display: grid; color: #1c1400; }
+.qq-chip-shock.on::before { background: linear-gradient(100deg, #fff6a8, #7ad8ff); border-color: transparent; box-shadow: 0 0 calc(var(--g) * 14) rgba(140, 210, 255, 0.8); }
 .qq-chip.on { color: #fff; }
 .qq-chip-nitro.on { color: #2a0d05; }
 
@@ -331,10 +381,16 @@ export const HUD_CSS = `
 .qq-tbtn-drift .qq-ico { width: 34%; height: 34%; margin-bottom: -4%; }
 .qq-tbtn-nitro, .qq-tbtn-item { right: calc(var(--t) * 1.46); bottom: 0; }
 .qq-tbtn-brake { right: calc(var(--t) * 0.3); bottom: calc(var(--t) * 1.5); width: calc(var(--t) * 0.72); height: calc(var(--t) * 0.72); }
+/* 小喷键在氮气 / 道具键的斜上方；道具模式下氮气键缩到道具键左边 */
+.qq-tbtn-boost { right: calc(var(--t) * 1.62); bottom: calc(var(--t) * 1.14); width: calc(var(--t) * 0.76); height: calc(var(--t) * 0.76); }
+.qq-tbtn-boost span { font-size: calc(var(--t) * 0.19); }
+.qq-tbtn-boost .qq-ico { width: 38%; height: 38%; }
 .qq-tbtn-brake span { font-size: calc(var(--t) * 0.2); }
 .qq-tbtn-item .qq-ico { width: 64%; height: 64%; }
 .qq-hud:not(.qq-item-mode) .qq-tbtn-item { display: none; }
-.qq-hud.qq-item-mode .qq-tbtn-nitro { right: calc(var(--t) * 1.62); bottom: calc(var(--t) * 1.14); width: calc(var(--t) * 0.76); height: calc(var(--t) * 0.76); }
+.qq-hud.qq-item-mode .qq-tbtn-nitro { right: calc(var(--t) * 2.62); bottom: calc(var(--t) * 0.2); width: calc(var(--t) * 0.76); height: calc(var(--t) * 0.76); }
+/* 道具模式下右边多一个氮气键，时速表往左让一点 */
+.qq-hud.qq-touch.qq-item-mode .qq-gauge { left: 46%; }
 .qq-hud.qq-item-mode .qq-tbtn-nitro span { font-size: calc(var(--t) * 0.19); }
 
 /* ---------------------------------------------------------------- 手机横屏 */
@@ -360,6 +416,8 @@ export const HUD_CSS = `
 .qq-compact .qq-gauge { right: calc(var(--u) * 16); bottom: calc(var(--u) * 12); }
 @media (prefers-reduced-motion: reduce) {
   .qq-fx, .qq-stars, .qq-hud.qq-nitro-on .qq-fx-nitro { transition: none; animation: none; }
+  .qq-hud.qq-shocked .qq-fx-shock, .qq-hud.qq-shocked .qq-zap, .qq-fx-fog::before, .qq-fx-fog::after { animation: none; }
+  .qq-hud.qq-shocked .qq-zap { opacity: 1; }
   .qq-stars i, .qq-stars i > b { animation-duration: 2.4s; }
   .qq-wrong.qq-on { animation: none; }
 }

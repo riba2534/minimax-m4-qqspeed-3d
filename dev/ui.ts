@@ -11,6 +11,7 @@
  *     &fps=1       显示帧率
  *     &overlay=settings|help   菜单里顺手打开设置 / 说明浮层
  *     &lobby=null  联机大厅返回 null（默认挂一个占位大厅）
+ *     &online=0    隐藏联机入口（默认显示）
  *     &p=0.6       loading 界面的进度
  *     &rank=2      results 界面里玩家的名次
  *     &results=1   sim=1 时跑完一场后自动切到成绩界面（检查「完赛横幅 → 成绩」的整条流程）
@@ -105,6 +106,7 @@ const EVENTS: SimEvent[] = [
   { t: 26.0, ev: { type: 'itemHit', racer: PLAYER, item: 'missile', by: 3 } },
   { t: 28.0, ev: { type: 'boost', racer: PLAYER, kind: 'nitro' } },
   { t: 29.5, ev: { type: 'overtake', racer: PLAYER, from: 4, to: 2 } },
+  { t: 30.0, ev: { type: 'itemHit', racer: PLAYER, item: 'lightning', by: 0 } },
   { t: 31.0, ev: { type: 'boost', racer: PLAYER, kind: 'pad' } },
   { t: 32.0, ev: { type: 'wallHit', racer: PLAYER, intensity: 8, side: 1, x: 0, z: 0 } },
   { t: 32.1, ev: { type: 'boost', racer: PLAYER, kind: 'wall' } },
@@ -112,6 +114,7 @@ const EVENTS: SimEvent[] = [
   { t: 34.0, ev: { type: 'itemPickup', racer: PLAYER, box: 3, item: 'fog' } },
   { t: 35.0, ev: { type: 'itemUse', racer: PLAYER, item: 'fog' } },
   { t: 36.0, ev: { type: 'boost', racer: PLAYER, kind: 'magnet' } },
+  { t: 36.5, ev: { type: 'itemHit', racer: PLAYER, item: 'fog', by: 1 } },
   { t: 37.0, ev: { type: 'finish', racer: 0, time: 33.0, rank: 1 } },
   { t: 39.0, ev: { type: 'finish', racer: PLAYER, time: 35.0, rank: 2 } },
 ];
@@ -131,6 +134,8 @@ class FakeRace {
   private boostUntil = 0;
   private shieldUntil = 0;
   private stunUntil = 0;
+  private fogUntil = 0;
+  private shockUntil = 0;
   private nitroCount = 1;
   private gauge = 0.35;
   private item: ItemId | null = null;
@@ -149,6 +154,8 @@ class FakeRace {
     this.boostUntil = 0;
     this.shieldUntil = 0;
     this.stunUntil = 0;
+    this.fogUntil = 0;
+    this.shockUntil = 0;
     this.nitroCount = 1;
     this.gauge = 0.35;
     this.item = null;
@@ -208,6 +215,8 @@ class FakeRace {
       this.shieldUntil = 0;
     } else if (ev.type === 'itemHit' && ev.racer === PLAYER) {
       if (this.t < this.shieldUntil) this.shieldUntil = 0;
+      else if (ev.item === 'lightning') this.shockUntil = this.t + 4.5;
+      else if (ev.item === 'fog') this.fogUntil = this.t + 5;
       else this.stunUntil = this.t + 1.3;
     } else if (ev.type === 'lap' && ev.racer === PLAYER) {
       this.lap = ev.lap + 1;
@@ -227,6 +236,7 @@ class FakeRace {
     const nitro = t < this.nitroUntil;
     const boost = t < this.boostUntil;
     const stunned = t < this.stunUntil;
+    const shocked = t < this.shockUntil;
     let v = 0;
     if (racing) {
       v = Math.min(206, (Math.min(t, FINISH) - GO) * 42);
@@ -234,6 +244,7 @@ class FakeRace {
       if (nitro) v += 66;
       if (boost) v += 24;
       if (stunned) v *= 0.4;
+      if (shocked) v *= 0.7;
       if (t > FINISH) v = Math.max(0, v - (t - FINISH) * 55);
     }
     const time = Math.max(0, Math.min(t, FINISH) - GO);
@@ -259,6 +270,8 @@ class FakeRace {
       item: this.item,
       shield: t < this.shieldUntil,
       stunned,
+      fogged: t < this.fogUntil,
+      shocked,
       standings: this.standings(),
     };
   }
@@ -308,7 +321,7 @@ class FakeRace {
       y: h * (id === 0 ? 0.5 : 0.46),
       visible: racing && this.t < FINISH,
     }));
-    return { minimap: mm, bounds: example.bounds, cars: carsView, tags, fps: 60, touch: settings.touch };
+    return { mode: selections.mode, minimap: mm, bounds: example.bounds, cars: carsView, tags, fps: 60, touch: settings.touch };
   }
 }
 
@@ -449,7 +462,7 @@ const actions: UIActions = {
   },
 };
 
-const ctx: UIContext = { tracks, cars, selections, settings, actions, createCarViewer };
+const ctx: UIContext = { online: q.get('online') !== '0', tracks, cars, selections, settings, actions, createCarViewer };
 const ui = createUI(uiRoot, ctx);
 
 function showScreen(name: ScreenName): void {
