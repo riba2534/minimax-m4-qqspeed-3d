@@ -12,15 +12,6 @@ export const ITEM_NAMES: Record<ItemId, string> = {
   fog: '迷雾',
 };
 
-export const ITEM_DESC: Record<ItemId, string> = {
-  missile: '锁定前一名，命中后打转',
-  shield: '挡下一次攻击',
-  oil: '丢在身后，碾到的车打转',
-  lightning: '让前面所有车减速',
-  magnet: '短时间加速',
-  fog: '让前一名眼前起雾',
-};
-
 /** 排名越靠后，越容易拿到进攻型道具：[领先, 中游, 落后] 三档权重 */
 const WEIGHTS: Record<ItemId, [number, number, number]> = {
   missile: [1, 3, 3],
@@ -69,7 +60,8 @@ export class ItemSystem {
       }
       for (const r of race.racers) {
         const st = r.state;
-        if (st.finished) continue;
+        // 手里已经有道具的车不碰箱子，留给后面的人
+        if (st.finished || r.item) continue;
         const dx = st.x - box.x;
         const dz = st.z - box.z;
         if (dx * dx + dz * dz < BOX_RADIUS * BOX_RADIUS) {
@@ -90,16 +82,24 @@ export class ItemSystem {
       const p = this.projectiles[i]!;
       p.ttl -= dt;
       p.s = mod(p.s + p.speed * dt, L);
-      const target = p.target >= 0 ? race.racers[p.target] : undefined;
-      if (target) p.d = damp(p.d, target.state.d, 4, dt);
+      // 目标是赛车 id，不是数组下标（有人退出后两者不再对应）
+      const target = p.target >= 0 ? race.racers.find((r) => r.id === p.target) : undefined;
+      if (target) p.d = damp(p.d, target.state.d, 8, dt);
       race.track.worldAt(p.s, p.d, p);
       let hit: Racer | null = null;
-      for (const r of race.racers) {
-        if (r.id === p.owner) continue;
-        const gap = mod(r.state.s - p.s + L / 2, L) - L / 2;
-        if (Math.abs(gap) < 3.5 && Math.abs(r.state.d - p.d) < 2.6) {
-          hit = r;
-          break;
+      if (target) {
+        // 锁定了目标就只打目标：路上有别的车挡着也穿过去。命中范围放宽一些，近距离偏在一侧的目标才跟得上
+        const gap = mod(target.state.s - p.s + L / 2, L) - L / 2;
+        if (Math.abs(gap) < 4.5 && Math.abs(target.state.d - p.d) < 4) hit = target;
+      } else {
+        // 目标已经退出比赛：沿直线飞，碰到谁算谁
+        for (const r of race.racers) {
+          if (r.id === p.owner) continue;
+          const gap = mod(r.state.s - p.s + L / 2, L) - L / 2;
+          if (Math.abs(gap) < 3.5 && Math.abs(r.state.d - p.d) < 2.6) {
+            hit = r;
+            break;
+          }
         }
       }
       if (hit) {
@@ -169,6 +169,11 @@ export class ItemSystem {
     }
   }
 
+  /** 排在前面、还没完赛的那辆车（追踪弹和迷雾的目标）。自己是第一名时没有 */
+  private ahead(r: Racer): Racer | undefined {
+    return this.race.racers.find((o) => o.id !== r.id && !o.state.finished && o.state.rank === r.state.rank - 1);
+  }
+
   /** 使用手里的道具。成功返回 true。 */
   use(r: Racer): boolean {
     const race = this.race;
@@ -176,6 +181,9 @@ export class ItemSystem {
     if (!item || r.state.finished || r.state.stun > 0) return false;
     const st = r.state;
     const L = race.track.length;
+    // 需要目标的道具：前面没有车就用不了，道具留在手里
+    if ((item === 'missile' || item === 'fog') && !this.ahead(r)) return false;
+    if (item === 'lightning' && !race.racers.some((o) => o.id !== r.id && !o.state.finished && o.state.rank < st.rank)) return false;
     r.item = null;
     this.aiTimers.delete(r.id);
 
@@ -194,7 +202,7 @@ export class ItemSystem {
         break;
       }
       case 'missile': {
-        const target = race.racers.find((o) => o.state.rank === st.rank - 1);
+        const target = this.ahead(r);
         const speed = Math.max(95, st.speed + 35);
         const p: Projectile = {
           id: this.nextId++,
@@ -225,8 +233,8 @@ export class ItemSystem {
         }
         break;
       case 'fog': {
-        const target = race.racers.find((o) => o.state.rank === st.rank - 1);
-        if (target && !target.state.finished) target.state.fog = 5;
+        const target = this.ahead(r);
+        if (target) target.state.fog = 5;
         break;
       }
     }

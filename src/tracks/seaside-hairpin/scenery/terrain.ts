@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import type { Track, TrackFrame } from '../../../sim/track';
+import { makeFrame, type Track } from '../../../sim/track';
 import type { Quality } from '../../../sim/types';
+import { hash2 } from '../../shared/noise';
 import { STACK } from '../layout';
 import { THEME } from '../theme';
-import { TrackIndex, axis2, chunkGrid, clamp, fbm, hash2, lerp, smoothstep, type Kit, type Nearest } from './util';
+import { TrackIndex, axis2, chunkGrid, clamp, fbm, lerp, smoothstep, type Kit, type Nearest } from './util';
 
 /**
  * 地形：整条赛道在一座小岛上。高度场 = 解析的「岛」+ 贴着赛道走廊的修正。
@@ -289,8 +290,6 @@ export interface Terrain {
   /** 洞顶片在弧长 s、横向偏移 d 处的顶面高度（洞门墙的顶边要和它对齐） */
   roofTop(s: number, d: number): number;
 }
-
-const makeFrame = (): TrackFrame => ({ s: 0, x: 0, y: 0, z: 0, tx: 0, tz: 1, rx: -1, rz: 0, slope: 0, hw: 8, curv: 0 });
 
 export function buildTerrain(track: Track, index: TrackIndex, quality: Quality, kit: Kit): Terrain {
   const step = quality === 'low' ? 5 : 3.5;

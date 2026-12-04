@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvasTexture } from '../../../render/textures';
 import type { Track } from '../../../sim/track';
+import { vnoise } from '../../shared/noise';
 import { BANK_TOP, BANK_Y, BED_Y, BRIDGE, FLOWER_FIELDS, HILLS, PLAZAS, POND, RIVER, WATER_Y } from './layout';
-import { type Kit, type Near, type TrackIndex, clamp, fbm, lerp, makeNear, polylineDist, rnd, smoothstep, vnoise } from './util';
+import { type Kit, type Near, type TrackIndex, clamp, fbm, lerp, makeNear, polylineDist, rnd, smoothstep } from './util';
 
 export interface Ground {
   /** 地形网格 */
@@ -187,7 +188,7 @@ export function buildTerrain(
   // ------------------------------------------------------------ 网格
   const b = track.bounds;
   const pad = 70;
-  const fine = low ? 7 : 4.6;
+  const fine = low ? 9 : 4.6;
   const xs = axis(b.minX - pad, b.maxX + pad, fine, 620, 1.13);
   const zs = axis(b.minZ - pad, b.maxZ + pad, fine, 620, 1.13);
   const nx = xs.length;

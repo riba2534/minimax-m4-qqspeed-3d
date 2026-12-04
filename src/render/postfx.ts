@@ -122,7 +122,7 @@ const SPEED_SHADER = {
 function pickSamples(quality: Quality, pixels: number): number {
   if (quality === 'low') return 0;
   if (pixels > 6.5e6) return 0;
-  return 4;
+  return quality === 'medium' ? 2 : 4;
 }
 
 export function createPostFX(gfx: Gfx, quality: Quality): PostFX | null {
@@ -171,8 +171,13 @@ export function createPostFX(gfx: Gfx, quality: Quality): PostFX | null {
     w = Math.max(1, size.x);
     h = Math.max(1, size.y);
     samples = pickSamples(curQuality, w * h);
-    const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples });
+    // 场景只在第一个通道（RenderPass）画进 composer 的 readBuffer，也就是克隆出来的 renderTarget2；
+    // 多重采样只需要开在这一个上。renderTarget1 是后期通道之间倒数据用的，开着只是白占显存和解析开销。
+    // 交换缓冲的只有速度通道和输出通道（各一次）：中 / 高画质下每帧交换两次，场景每帧都画进 renderTarget2；
+    // 低画质关掉了速度通道，两个缓冲会轮流用，但那时本来就不开多重采样。
+    const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType });
     composer = new EffectComposer(renderer, rt);
+    composer.renderTarget2.samples = samples;
     // 自己按设备像素管尺寸，不让 composer 再乘一次像素比
     composer.setPixelRatio(1);
     composer.addPass(renderPass);

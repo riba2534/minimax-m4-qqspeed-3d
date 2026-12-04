@@ -72,6 +72,8 @@ export class SkidMarks {
   private head = 0;
   private dirtyStart = -1;
   private dirtyCount = 0;
+  /** 累计写过多少截四边形，用来限定绘制范围 */
+  private written = 0;
 
   constructor(capacity = 4096, life = 9) {
     this.capacity = capacity;
@@ -88,6 +90,8 @@ export class SkidMarks {
       idx.set([v, v + 1, v + 2, v + 2, v + 1, v + 3], q * 6);
     }
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    // 没写过胎痕时一个三角形都不提交
+    geo.setDrawRange(0, 0);
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
 
     this.material = new THREE.ShaderMaterial({
@@ -126,6 +130,7 @@ export class SkidMarks {
 
     if (this.dirtyStart < 0) this.dirtyStart = q;
     this.dirtyCount++;
+    this.written++;
     this.head = (q + 1) % this.capacity;
     s.lx = lx; s.ly = ly; s.lz = lz;
     s.rx = rx; s.ry = ry; s.rz = rz;
@@ -157,6 +162,9 @@ export class SkidMarks {
     if (d2 < minStep * minStep) return;
     s.cx = x;
     s.cz = z;
+    // 记下最新的横向：收尾的切向由它算。长漂移绕了半圈，起点记下的法线早就反了
+    s.nx = nx;
+    s.nz = nz;
     if (d2 > 36) {
       s.lx = lx; s.ly = y; s.lz = lz;
       s.rx = rx; s.ry = y; s.rz = rz;
@@ -169,8 +177,9 @@ export class SkidMarks {
   /** 收尾：沿行进方向再拖出一小截渐隐到透明的，之后再接点就是新的一段 */
   lift(s: SkidStrip, time: number, step: number): void {
     if (!s.on) return;
-    const tx = s.nz * step;
-    const tz = -s.nx * step;
+    // 沿行进方向往前拖：法线是 (vdz, -vdx)，行进方向就是 (-nz, nx)
+    const tx = -s.nz * step;
+    const tz = s.nx * step;
     this.writeQuad(s, s.lx + tx, s.ly, s.lz + tz, s.rx + tx, s.ry, s.rz + tz, 0, time);
     s.on = false;
   }
@@ -179,6 +188,7 @@ export class SkidMarks {
   update(time: number): void {
     (this.material.uniforms['uTime'] as THREE.IUniform<number>).value = time;
     if (this.dirtyCount === 0) return;
+    this.mesh.geometry.setDrawRange(0, Math.min(this.written, this.capacity) * 6);
     const per = 4 * STRIDE;
     const cap = this.capacity;
     this.buffer.clearUpdateRanges();

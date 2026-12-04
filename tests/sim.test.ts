@@ -3,7 +3,7 @@ import { CAR_SPECS } from '../src/cars/specs';
 import { BotDriver } from '../src/sim/bot';
 import { PHYS } from '../src/sim/physics';
 import { Race } from '../src/sim/race';
-import type { RacerSetup } from '../src/sim/types';
+import type { RacerSetup, VehicleState } from '../src/sim/types';
 import { buildTrack } from '../src/sim/trackBuilder';
 import { exampleTrack } from '../src/tracks/_example';
 
@@ -374,5 +374,266 @@ describe('道具模式', () => {
     }
     expect(hit).toBe(true);
     expect(target.state.stun).toBeGreaterThan(0);
+  });
+});
+
+// ---------------------------------------------------------------- 审查发现修复后的回归
+
+/** 把一辆车直接放到赛道坐标 (s, d)，沿赛道方向给一个速度 */
+function placeAt(r: { state: VehicleState }, s: number, d: number, speed: number): void {
+  const st = r.state;
+  const f = track.frameAt(s, { s: 0, x: 0, y: 0, z: 0, tx: 0, tz: 1, rx: -1, rz: 0, slope: 0, hw: 8, curv: 0 });
+  st.s = s;
+  st.d = d;
+  st.idx = Math.floor(s / track.ds) % track.n;
+  st.x = f.x + f.rx * d;
+  st.z = f.z + f.rz * d;
+  st.y = track.heightAt(s);
+  st.heading = Math.atan2(f.tx, f.tz);
+  st.velAng = st.heading;
+  st.vx = f.tx * speed;
+  st.vz = f.tz * speed;
+  st.vy = 0;
+  st.speed = speed;
+  st.fwdSpeed = speed;
+  st.grounded = true;
+}
+
+function toRacing(race: Race): void {
+  race.startCountdown();
+  while (race.phase !== 'racing') race.step(DT);
+}
+
+describe('计圈与名次', () => {
+  it('过线后被顶回去再过线，不会把最快圈速改成极小值', () => {
+    const race = soloRace();
+    const p = race.player!;
+    const bot = new BotDriver({ drift: false, nitro: false });
+    let laps = 0;
+    toRacing(race);
+    for (let i = 0; i < 120 / DT && laps === 0; i++) {
+      Object.assign(p.input, bot.update(p.state, track, DT));
+      race.step(DT);
+      laps += race.drainEvents().filter((e) => e.type === 'lap').length;
+    }
+    expect(laps).toBe(1);
+    const best = p.state.bestLap;
+    expect(best).toBeGreaterThan(20);
+
+    // 往后顶 2 米（退到线后），再往前开过线
+    const f = track.frameAt(p.state.s, { s: 0, x: 0, y: 0, z: 0, tx: 0, tz: 1, rx: -1, rz: 0, slope: 0, hw: 8, curv: 0 });
+    p.displace(-f.tx * 2, -f.tz * 2, 0, 0);
+    p.state.vx = 0;
+    p.state.vz = 0;
+    let again = 0;
+    for (let i = 0; i < 3 / DT; i++) {
+      p.input.throttle = true;
+      p.input.steer = 0;
+      race.step(DT);
+      again += race.drainEvents().filter((e) => e.type === 'lap').length;
+    }
+    expect(again).toBe(0);
+    expect(p.state.lap).toBe(1);
+    expect(p.state.bestLap).toBe(best);
+  });
+
+  it('同一时刻冲线，冲得远的名次靠前', () => {
+    const racers: RacerSetup[] = [
+      { name: 'AI', kind: 'ai', spec, paint: '#fff', skill: 0.8 },
+      { name: 'P', kind: 'player', spec, paint: '#fff' },
+    ];
+    const race = new Race({ track, mode: 'speed', laps: 2, racers });
+    const ai = race.racers[0]!;
+    const p = race.player!;
+    toRacing(race);
+    placeAt(ai, track.length - 0.25, 0, 50);
+    placeAt(p, track.length - 0.1, 3, 50);
+    ai.state.lap = 1;
+    p.state.lap = 1;
+    const finishes: { racer: number; rank: number }[] = [];
+    for (let i = 0; i < 6 && finishes.length < 2; i++) {
+      p.input.throttle = true;
+      race.step(DT);
+      for (const e of race.drainEvents()) if (e.type === 'finish') finishes.push({ racer: e.racer, rank: e.rank });
+    }
+    expect(finishes).toHaveLength(2);
+    expect(finishes.find((f) => f.racer === p.id)!.rank).toBe(1);
+    expect(finishes.find((f) => f.racer === ai.id)!.rank).toBe(2);
+  });
+
+  it('已完赛的车退出后，后面完赛的名次补上', () => {
+    const racers: RacerSetup[] = [
+      { name: 'R', kind: 'remote', spec, paint: '#fff' },
+      { name: 'P', kind: 'player', spec, paint: '#fff' },
+    ];
+    const race = new Race({ track, mode: 'speed', laps: 2, racers, online: true, keepOrder: true });
+    const r = race.racers[0]!;
+    const p = race.player!;
+    toRacing(race);
+    race.remoteFinished(r.id, 80);
+    expect(r.state.rank).toBe(1);
+    expect(race.removeRacer(r.id)).toBe(true);
+    placeAt(p, track.length - 2, 0, 45);
+    p.state.lap = 1;
+    let rank = 0;
+    for (let i = 0; i < 60 && !rank; i++) {
+      p.input.throttle = true;
+      race.step(DT);
+      for (const e of race.drainEvents()) if (e.type === 'finish' && e.racer === p.id) rank = e.rank;
+    }
+    expect(rank).toBe(1);
+    expect(p.state.rank).toBe(1);
+  });
+
+  it('远端车的圈数不由本机推断，完赛时间以对方为准', () => {
+    const racers: RacerSetup[] = [
+      { name: 'R', kind: 'remote', spec, paint: '#fff' },
+      { name: 'P', kind: 'player', spec, paint: '#fff' },
+    ];
+    const race = new Race({ track, mode: 'speed', laps: 2, racers, online: true, keepOrder: true });
+    const r = race.racers[0]!;
+    toRacing(race);
+    // 远端车的 s 跳变（网络卡顿、暂停期间位置变了）不会让本机给它的圈数乱加
+    r.state.s = track.length - 1;
+    race.step(DT);
+    r.state.s = 5;
+    race.step(DT);
+    expect(r.state.lap).toBe(-1);
+    race.remoteFinished(r.id, null);
+    expect(r.state.finished).toBe(true);
+    race.remoteFinished(r.id, 123.4);
+    expect(r.state.finishTime).toBe(123.4);
+    race.remoteFinished(r.id, 120);
+    expect(r.state.finishTime).toBe(120);
+  });
+
+  it('联机 AI 的走位与开赛前的等待时间无关', () => {
+    const online = (waitSteps: number): Race => {
+      const racers: RacerSetup[] = [0, 1, 2].map((i) => ({ name: `AI${i}`, kind: 'ai' as const, spec, paint: '#fff', skill: 0.85 }));
+      const race = new Race({ track, mode: 'speed', laps: 2, racers, online: true, keepOrder: true, seed: 7 });
+      for (let i = 0; i < waitSteps; i++) race.step(DT);
+      toRacing(race);
+      for (let i = 0; i < 30 / DT; i++) race.step(DT);
+      return race;
+    };
+    const a = online(0);
+    const b = online(360);
+    for (let i = 0; i < 3; i++) {
+      expect(a.racers[i]!.state.x).toBeCloseTo(b.racers[i]!.state.x, 6);
+      expect(a.racers[i]!.state.z).toBeCloseTo(b.racers[i]!.state.z, 6);
+    }
+  });
+});
+
+describe('车辆', () => {
+  it('停稳后继续按住刹车会倒车，再踩油门回到前进', () => {
+    const race = soloRace();
+    const p = race.player!;
+    run(race, 2, () => {
+      p.input.throttle = true;
+    });
+    // 刹车到快停住（再晚一点就直接开始倒车了）
+    run(race, 0.95, () => {
+      p.input.throttle = false;
+      p.input.brake = true;
+    });
+    expect(p.state.fwdSpeed).toBeGreaterThan(0);
+    expect(p.state.speed).toBeLessThan(3);
+    run(race, 1.5, () => {
+      p.input.brake = true;
+    });
+    expect(p.state.fwdSpeed).toBeLessThan(-3);
+    expect(p.state.speed).toBeGreaterThan(3);
+    run(race, 2, () => {
+      p.input.brake = false;
+      p.input.throttle = true;
+    });
+    expect(p.state.fwdSpeed).toBeGreaterThan(5);
+  });
+
+  it('完赛后巡航从当前车位接手，不会被拉回发车格', () => {
+    const race = soloRace();
+    const p = race.player!;
+    toRacing(race);
+    placeAt(p, track.length - 2, 6, 45);
+    p.state.lap = 1;
+    for (let i = 0; i < 60 && !p.state.finished; i++) {
+      p.input.throttle = true;
+      race.step(DT);
+    }
+    expect(p.state.finished).toBe(true);
+    // 完赛后的第一个物理步：巡航接手时车位不能跳
+    const before = p.state.d;
+    expect(before).toBeGreaterThan(4);
+    race.step(DT);
+    expect(Math.abs(p.state.d - before)).toBeLessThan(0.3);
+  });
+});
+
+describe('道具', () => {
+  it('手里有道具时不吃道具箱', () => {
+    const race = new Race({ track, mode: 'item', laps: 1, racers: [{ name: 'P', kind: 'player', spec, paint: '#fff' }] });
+    const p = race.player!;
+    const box = race.items.boxes[0]!;
+    toRacing(race);
+    placeAt(p, box.s, box.d, 0);
+    p.item = 'shield';
+    race.step(DT);
+    expect(box.active).toBe(true);
+    expect(p.item).toBe('shield');
+    p.item = null;
+    race.step(DT);
+    expect(box.active).toBe(false);
+    expect(p.item).not.toBeNull();
+  });
+
+  it('第一名用追踪弹、迷雾、闪电：前面没有车就不消耗', () => {
+    for (const item of ['missile', 'fog', 'lightning'] as const) {
+      const race = new Race({ track, mode: 'item', laps: 1, racers: [{ name: 'P', kind: 'player', spec, paint: '#fff' }] });
+      const p = race.player!;
+      toRacing(race);
+      p.item = item;
+      p.input.item = true;
+      race.step(DT);
+      p.input.item = false;
+      expect(p.item).toBe(item);
+      expect(race.drainEvents().some((e) => e.type === 'itemUse')).toBe(false);
+      expect(race.items.projectiles).toHaveLength(0);
+    }
+  });
+
+  it('有人退出后，追踪弹仍打锁定的那辆车，路上别的车不挡', () => {
+    const racers: RacerSetup[] = [
+      { name: 'X', kind: 'ai', spec, paint: '#fff', skill: 0.8 },
+      { name: 'A', kind: 'ai', spec, paint: '#fff', skill: 0.8 },
+      { name: 'B', kind: 'ai', spec, paint: '#fff', skill: 0.8 },
+      { name: 'P', kind: 'player', spec, paint: '#fff' },
+    ];
+    const race = new Race({ track, mode: 'item', laps: 2, racers });
+    const a = race.racers[1]!;
+    const b = race.racers[2]!;
+    const p = race.player!;
+    toRacing(race);
+    expect(race.removeRacer(0)).toBe(true);
+    // B 最前（第 1），A 在玩家正前方偏右 5 米（第 2，玩家锁定它），玩家第 3
+    placeAt(b, 330, -5, 30);
+    placeAt(a, 304, 5, 30);
+    placeAt(p, 300, 0, 0);
+    for (const r of [a, b, p]) r.state.lap = 0;
+    race.step(DT);
+    expect(b.state.rank).toBe(1);
+    expect(a.state.rank).toBe(2);
+    expect(p.state.rank).toBe(3);
+    p.item = 'missile';
+    p.input.item = true;
+    race.step(DT);
+    p.input.item = false;
+    let hit: number | null = null;
+    for (let i = 0; i < 3 / DT && hit === null; i++) {
+      race.step(DT);
+      for (const e of race.drainEvents()) if (e.type === 'itemHit') hit = e.racer;
+    }
+    expect(hit).toBe(a.id);
+    expect(b.state.stun).toBe(0);
   });
 });

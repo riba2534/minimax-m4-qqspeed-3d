@@ -132,8 +132,10 @@ export const track: TrackDef = {
         ground.waterTex.offset.x += dt * 0.012;
         props.update(dt);
         petals.update(dt, camera);
+        trees.sync(ctx.scene);
       },
       dispose(): void {
+        trees.release();
         kit.dispose();
       },
     };

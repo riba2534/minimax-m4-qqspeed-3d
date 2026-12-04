@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import type { Rng } from '../../../core/rng';
 import { canvasTexture } from '../../../render/textures';
 import type { Track, TrackFrame } from '../../../sim/track';
+import { vnoise } from '../../shared/noise';
 import type { InstSet } from './instances';
-import { fbm, smoothstep, vnoise } from './world';
+import { fbm, smoothstep } from './world';
 import type { Bag } from './terrain';
 
 const K = 18;

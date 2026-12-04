@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvasTexture } from '../../../render/textures';
 import type { Track, TrackFrame } from '../../../sim/track';
+import { vnoise } from '../../shared/noise';
 import { BRIDGE, FLOWER_FIELDS, POND, RESERVED, RIVER, TUNNEL, WATER_Y } from './layout';
 import type { Ground } from './terrain';
-import { type Kit, type TrackIndex, clamp, instancedChunks, makeNear, rnd, tmpObj, vnoise } from './util';
+import { type Kit, type TrackIndex, clamp, instancedChunks, makeNear, rnd, tmpObj } from './util';
 
 const TAU = Math.PI * 2;
 
@@ -53,7 +54,7 @@ function bushes(scene: THREE.Object3D, track: Track, index: TrackIndex, ground: 
     items.push({ x, y: ground.height(x, z) - 0.12, z, rot: R() * TAU, scale, tint: k < 0.4 ? 0 : k < 0.55 ? 1 : k < 0.68 ? 2 : k < 0.78 ? 3 : k < 0.9 ? 4 : 5 });
   };
   const keepOut = [-197, -52, -32, 28, 60, 92].map((s) => (s + L) % L);
-  for (let s = 0; s < L; s += low ? 12 : 6.5) {
+  for (let s = 0; s < L; s += low ? 15 : 6.5) {
     track.frameAt(s + R() * 3, f);
     if (f.s > BRIDGE.s0 - 4 && f.s < BRIDGE.s1 + 4) continue;
     if (keepOut.some((k) => Math.abs(k - f.s) < 3)) continue;
@@ -131,7 +132,7 @@ function flowers(scene: THREE.Object3D, index: TrackIndex, ground: Ground, kit: 
   const mat = kit.own(new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 1 }));
   const tints = [new THREE.Color(1, 1, 1), new THREE.Color(1, 0.96, 0.8), new THREE.Color(1, 0.9, 0.62)];
   for (const f of FLOWER_FIELDS) {
-    const n = Math.round(Math.PI * f.rx * f.rz * (low ? 0.08 : 0.16));
+    const n = Math.round(Math.PI * f.rx * f.rz * (low ? 0.06 : 0.16));
     const list: { x: number; y: number; z: number; rot: number; scale: number }[] = [];
     for (let i = 0; i < n * 2 && list.length < n; i++) {
       const e = Math.sqrt(R()) * 0.97;

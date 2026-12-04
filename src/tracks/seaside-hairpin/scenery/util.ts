@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Track } from '../../../sim/track';
+import { vnoise } from '../../shared/noise';
 
 export const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -7,28 +8,6 @@ export const smoothstep = (e0: number, e1: number, x: number): number => {
   const t = clamp((x - e0) / (e1 - e0), 0, 1);
   return t * t * (3 - 2 * t);
 };
-
-/** 整数格点哈希 → [0, 1) */
-export function hash2(ix: number, iz: number): number {
-  let h = Math.imul(ix | 0, 374761393) + Math.imul(iz | 0, 668265263);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
-/** 二维值噪声，输出 [0, 1] */
-export function vnoise(x: number, z: number): number {
-  const ix = Math.floor(x);
-  const iz = Math.floor(z);
-  let fx = x - ix;
-  let fz = z - iz;
-  fx = fx * fx * (3 - 2 * fx);
-  fz = fz * fz * (3 - 2 * fz);
-  const a = hash2(ix, iz);
-  const b = hash2(ix + 1, iz);
-  const c = hash2(ix, iz + 1);
-  const d = hash2(ix + 1, iz + 1);
-  return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
-}
 
 export function fbm(x: number, z: number, octaves = 4): number {
   let amp = 0.5;

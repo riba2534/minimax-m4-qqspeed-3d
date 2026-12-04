@@ -3,9 +3,8 @@ import type { CarModel } from '../../cars/types';
 import { clamp, damp, lerp } from '../../core/math';
 import type { ItemSystem } from '../../sim/items';
 import type { Racer } from '../../sim/racer';
-import type { Track, TrackFrame, TrackProjection } from '../../sim/track';
+import { makeFrame, type Track, type TrackProjection } from '../../sim/track';
 import type { BoostKind, ItemId, Quality, RaceEvent, VehicleState } from '../../sim/types';
-import type { Effects } from '../effects';
 import { FRAME } from './atlas';
 import { Flames } from './flames';
 import { ItemProps } from './itemProps';
@@ -86,8 +85,14 @@ interface PendingFirework {
 
 const MAX_BOLTS = 6;
 const MAX_PENDING = 10;
+/** 预编译着色器用的临时相机：着色器变体不看相机参数，只看场景里的灯光 */
+const WARM_CAMERA = new THREE.PerspectiveCamera();
 
-export class EffectsImpl implements Effects {
+/**
+ * 特效总管：漂移烟与火花、氮气尾焰、胎痕、落地尘、道具特效、加速带反馈。
+ * 全部粒子共用一个实例化网格；每帧不新建对象，同时存活粒子不超过 2500。
+ */
+export class EffectsImpl {
   readonly stats = { particles: 0 };
   private readonly scene: THREE.Scene;
   private readonly track: Track;
@@ -101,7 +106,7 @@ export class EffectsImpl implements Effects {
   private readonly bolts: Bolt[] = [];
   private readonly pending: PendingFirework[] = [];
   private readonly proj: TrackProjection = { idx: -1, s: 0, d: 0 };
-  private readonly frame: TrackFrame = { s: 0, x: 0, y: 0, z: 0, tx: 0, tz: 1, rx: -1, rz: 0, slope: 0, hw: 8, curv: 0 };
+  private readonly frame = makeFrame();
   private readonly v3 = new THREE.Vector3();
   private readonly quat = new THREE.Quaternion();
   private racers: readonly Racer[] = [];
@@ -149,6 +154,43 @@ export class EffectsImpl implements Effects {
       prevSpeed: 0,
       decel: 0,
     });
+  }
+
+  /**
+   * 预热：把贴图传到显存，把效果层的着色器编好。进比赛、挂好车之后调用一次，
+   * 第一次漂移 / 氮气 / 护盾就不用当场编译和上传。
+   */
+  warmup(renderer: THREE.WebGLRenderer): void {
+    this.P.warmup(renderer);
+    this.props.warmup(renderer);
+    // 开着后期时场景是画进半浮点缓冲的，和直接画到屏幕相比，色调映射和输出色彩空间不同，
+    // 是两套着色器变体。这里把效果层的网格临时收进一个组，在同样的缓冲上只编这一层；
+    // 灯光状态仍取自场景（compile 的第三个参数），编完放回原位。
+    const layer: THREE.Object3D[] = [this.P.mesh, this.skid.mesh, this.flames.mesh, this.props.group];
+    for (const v of this.vehicles) layer.push(v.shield.mesh);
+    const parents = layer.map((o) => o.parent);
+    const group = new THREE.Group();
+    for (const o of layer) group.add(o);
+    const prevTarget = renderer.getRenderTarget();
+    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+    try {
+      renderer.setRenderTarget(rt);
+      renderer.compile(group, WARM_CAMERA, this.scene);
+    } finally {
+      renderer.setRenderTarget(prevTarget);
+      rt.dispose();
+      layer.forEach((o, i) => parents[i]?.add(o));
+    }
+  }
+
+  /** 一辆车离开比赛（联机玩家中途退出）：收掉它的护盾网格和胎痕接续状态 */
+  detachVehicle(id: number): void {
+    const i = this.vehicles.findIndex((v) => v.id === id);
+    if (i < 0) return;
+    const v = this.vehicles[i]!;
+    for (const s of v.strips) this.skid.lift(s, this.time, 0.4);
+    v.shield.dispose();
+    this.vehicles.splice(i, 1);
   }
 
   private veh(id: number): VehicleFx | undefined {
@@ -277,7 +319,8 @@ export class EffectsImpl implements Effects {
   private schedule(t: number, racer: number, ox: number, oy: number, oz: number, abs: boolean, color: number, scale: number): void {
     for (const p of this.pending) {
       if (p.t > 0) continue;
-      p.t = t; p.racer = racer; p.ox = ox; p.oy = oy; p.oz = oz; p.abs = abs; p.color = color; p.scale = scale;
+      // t 是「还有多久炸」，0 表示下一帧就炸；updatePending 靠 t > 0 识别已排期的条目
+      p.t = Math.max(t, 1e-3); p.racer = racer; p.ox = ox; p.oy = oy; p.oz = oz; p.abs = abs; p.color = color; p.scale = scale;
       return;
     }
   }
@@ -399,7 +442,8 @@ export class EffectsImpl implements Effects {
     const step = isP ? 0.42 : 0.9;
     for (let w = 0; w < 4; w++) {
       const strip = v.strips[w]!;
-      const a = w >= 2 ? (braking ? 0.5 : clamp(0.3 + 0.45 * slide, 0, 0.75) * (isP ? 1 : 0.7)) : braking ? 0.45 : 0;
+      // 后轮只在侧滑时留痕：slide 归零就收尾，否则后轮永远不 lift，漂移结束处是一刀硬边
+      const a = w >= 2 ? (braking ? 0.5 : slide > 0 ? clamp(0.3 + 0.45 * slide, 0, 0.75) * (isP ? 1 : 0.7) : 0) : braking ? 0.45 : 0;
       if (a > 0.05 && v.wheels[w]) {
         const wx = v.wp[w * 3]!;
         const wz = v.wp[w * 3 + 2]!;

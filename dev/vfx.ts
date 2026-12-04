@@ -6,7 +6,10 @@
  *     &theme=day|night        白天 / 夜景主题（看泛光在两种场景下的表现）
  *     &post=0                 关掉后期，和开着后期对比
  *     &cam=race|intro|finish  相机模式
- *     &view=chase|side|front|top  机位：追尾 / 侧面 / 车头前方 / 俯视
+ *     &view=chase|side|front|top|back|tail  机位：追尾 / 侧面 / 车头前方 / 俯视 / 身后远看 / 身后高处看胎痕收尾
+ *     &warm=0                 不预热（对比第一次漂移时是否当场编译着色器）
+ *     &boxes=0                清掉道具箱（粒子网格在第一次漂移前保持不可见）
+ *     &s=米                   玩家车的起始位置（默认 30；起点附近 spline 略带弯度，120 米处是纯直道）
  *     &kind=mini|pad          fx=boost 时喷的种类
  *     &t=秒                   先预演这么久再开始渲染（截图时直接看到稳定后的画面）
  *     &freeze=1               预演结束后停住时间（截图稳定）
@@ -18,7 +21,7 @@ import * as THREE from 'three';
 import { buildCarModel, CAR_SPECS } from '../src/cars';
 import { CarVisual } from '../src/render/carVisual';
 import { ChaseCamera } from '../src/render/chaseCamera';
-import { createEffects } from '../src/render/effects';
+import { EffectsImpl } from '../src/render/fx/effects';
 import { Gfx } from '../src/render/gfx';
 import { applyTheme } from '../src/render/sky';
 import { buildTrackVisual } from '../src/render/trackMesh';
@@ -38,6 +41,7 @@ const view = q.get('view') ?? 'chase';
 const boostKind = q.get('kind') === 'pad' ? 'pad' : 'mini';
 const preRoll = Number(q.get('t') ?? 0);
 const freeze = q.get('freeze') === '1';
+const warm = q.get('warm') !== '0';
 
 const NIGHT_THEME: TrackTheme = {
   ...EXAMPLE_THEME,
@@ -105,11 +109,13 @@ const env = applyTheme(gfx.scene, gfx.renderer, theme, quality);
 const tv = buildTrackVisual(track, theme, quality);
 gfx.scene.add(tv.group);
 const scenery = devTrack.buildScenery({ scene: gfx.scene, track, quality, rng: null as never, trackGroup: tv.group });
-const effects = createEffects({ scene: gfx.scene, track, theme, quality });
+const effects = new EffectsImpl(gfx.scene, track, quality);
 
 // 道具系统要真的 ItemSystem（道具箱位置来自赛道特征），但比赛本身不推进
 const itemRace = new Race({ track, mode: 'item', laps: 99, racers: [{ name: 'dev', kind: 'player', spec: CAR_SPECS[1]!, paint: CAR_SPECS[1]!.defaultPaint }] });
 const items = itemRace.items;
+// boxes=0：清掉道具箱，粒子网格在第一次漂移前一直不可见（验证着色器预热用）
+if (q.get('boxes') === '0') items.boxes.length = 0;
 
 interface DevCar {
   racer: Racer;
@@ -147,12 +153,16 @@ function makeCar(id: number, specIndex: number, s0: number, d0: number): DevCar 
 }
 
 // 倒计时演示：停在起点线后面，和真实发车格一样
-const player = makeCar(0, 1, fx === 'countdown' ? track.length - 22 : 30, 0);
+const startS = Number(q.get('s') ?? NaN);
+const player = makeCar(0, 1, Number.isFinite(startS) ? startS : fx === 'countdown' ? track.length - 22 : fx === 'finish' ? track.length - 45 : 30, 0);
 // 道具演示里被追踪弹命中的目标车，在玩家前方
 const target = makeCar(1, 3, 78, 0);
 const showTarget = fx === 'item' || fx === 'all';
+// 过圈 / 冲线演示里另一辆车也冲线（它不画出来），用来验证「别的车冲线」的礼花
 target.visual.model.root.visible = showTarget;
-const racers: Racer[] = showTarget ? [player.racer, target.racer] : [player.racer];
+const racers: Racer[] = showTarget || fx === 'finish' ? [player.racer, target.racer] : [player.racer];
+
+if (warm) effects.warmup(gfx.renderer);
 
 const cam = new ChaseCamera(gfx.camera);
 const frame = { s: 0, x: 0, y: 0, z: 0, tx: 0, tz: 1, rx: -1, rz: 0, slope: 0, hw: 8, curv: 0 };
@@ -163,8 +173,18 @@ let itemStep = 0;
 let missile: { id: number; life: number } | null = null;
 let nextId = 9000;
 let finished = false;
+let lapDone = false;
 
 const emit = (ev: RaceEvent): void => effects.onEvent(ev, racers);
+
+// 固定机位：相机相对车身的位置（side 向右为正，fwd 向前为正）和注视点（look 沿车身方向）
+const VIEWS: Record<string, { side: number; fwd: number; up: number; look: number }> = {
+  side: { side: 6.5, fwd: 0.5, up: 1.7, look: 0.5 },
+  front: { side: 0, fwd: 7, up: 1.7, look: 0.5 },
+  top: { side: 0.01, fwd: 0, up: 14, look: 0.5 },
+  back: { side: 0, fwd: -20, up: 5.5, look: 0.5 },
+  tail: { side: 0, fwd: -24, up: 11, look: -9 },
+};
 
 function poseCar(c: DevCar, dt: number): void {
   const st = c.st;
@@ -268,9 +288,14 @@ function step(dt: number): void {
       }
       break;
     case 'finish':
-      if (clock > 0.3 && !finished) {
-        finished = true;
+      // 车从起点线前 45 米出发：1.2 秒时离线约 15 米（过圈礼花在两侧门柱上），1.55 秒时压线
+      if (clock > 1.2 && !lapDone) {
+        lapDone = true;
         emit({ type: 'lap', racer: 0, lap: 1, lapTime: 40, best: true });
+        emit({ type: 'finish', racer: 1, time: 79, rank: 2 });
+      }
+      if (clock > 1.55 && !finished) {
+        finished = true;
         emit({ type: 'finish', racer: 0, time: 80, rank: 1 });
       }
       break;
@@ -365,11 +390,9 @@ function step(dt: number): void {
   } else {
     const hx = Math.sin(st.heading);
     const hz = Math.cos(st.heading);
-    const side = view === 'side' ? 6.5 : view === 'front' ? 0 : 0.01;
-    const fwd = view === 'front' ? 7 : view === 'side' ? 0.5 : 0;
-    const up = view === 'top' ? 14 : 1.7;
-    gfx.camera.position.set(st.x + hx * fwd - hz * side, st.y + up, st.z + hz * fwd + hx * side);
-    gfx.camera.lookAt(st.x + hx * 0.5, st.y + 0.7, st.z + hz * 0.5);
+    const v = VIEWS[view] ?? VIEWS['top']!;
+    gfx.camera.position.set(st.x + hx * v.fwd - hz * v.side, st.y + v.up, st.z + hz * v.fwd + hx * v.side);
+    gfx.camera.lookAt(st.x + hx * v.look, st.y + 0.7, st.z + hz * v.look);
     if (gfx.camera.fov !== 55) {
       gfx.camera.fov = 55;
       gfx.camera.updateProjectionMatrix();
@@ -407,4 +430,4 @@ const loop = (now: number): void => {
 };
 requestAnimationFrame(loop);
 
-(window as unknown as { __vfx: unknown }).__vfx = { effects, gfx, player, target, items, cam };
+(window as unknown as { __vfx: unknown }).__vfx = { effects, gfx, player, target, items, cam, racers, step };

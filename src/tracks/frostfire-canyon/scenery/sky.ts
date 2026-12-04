@@ -162,7 +162,7 @@ export function particleScale(camera: THREE.Camera): number {
 
 export interface Sky {
   group: THREE.Group;
-  update(dt: number, camera: THREE.Camera): void;
+  update(dt: number, camera: THREE.Camera, scale: number): void;
 }
 
 /** 一条极光帘：沿一段圆弧拉出的竖直带子，u 沿弧长，v 从下缘到上缘 */
@@ -318,11 +318,10 @@ export function buildSky(quality: Quality, bag: Bag, split: number): Sky {
   const mats = [...aurora.children, snow, embers].map((o) => (o as THREE.Mesh).material as THREE.ShaderMaterial);
   return {
     group,
-    update(dt: number, camera: THREE.Camera): void {
+    update(dt: number, camera: THREE.Camera, scale: number): void {
       time += dt;
       // 远处的帘子跟着相机平移，看起来永远在天的另一边
       aurora.position.set(camera.position.x, 0, camera.position.z);
-      const scale = particleScale(camera);
       for (const m of mats) {
         m.uniforms.uTime!.value = time;
         if (m.uniforms.uScale) m.uniforms.uScale.value = scale;

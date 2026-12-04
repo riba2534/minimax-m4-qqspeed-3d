@@ -19,6 +19,11 @@ export interface TrackFrame {
   curv: number;
 }
 
+/** 给 frameAt 当输出参数用的空截面 */
+export function makeFrame(): TrackFrame {
+  return { s: 0, x: 0, y: 0, z: 0, tx: 0, tz: 1, rx: -1, rz: 0, slope: 0, hw: 8, curv: 0 };
+}
+
 /** 点在赛道上的投影 */
 export interface TrackProjection {
   idx: number;
