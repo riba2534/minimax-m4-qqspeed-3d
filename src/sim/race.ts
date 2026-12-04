@@ -21,6 +21,15 @@ export interface RaceConfig {
   seed?: number;
 }
 
+/** 排名顺序：已完赛的按完赛时间先后（同时冲线按冲线先后），其余按跑过的路程 */
+function compareRacers(a: Racer, b: Racer): number {
+  const sa = a.state;
+  const sb = b.state;
+  if (sa.finished !== sb.finished) return sa.finished ? -1 : 1;
+  if (sa.finished) return sa.finishTime - sb.finishTime || sa.rank - sb.rank;
+  return sb.progress - sa.progress;
+}
+
 /**
  * 一场比赛的全部规则：倒计时、推进每辆车、碰撞、计圈、排名、道具、完赛。
  * 纯逻辑，不碰渲染。每帧调 step(dt)，再用 drainEvents() 取走这一帧发生的事件。
@@ -45,8 +54,17 @@ export class Race implements RaceContext {
 
   private events: RaceEvent[] = [];
   private prevS: number[] = [];
+  /** 每辆车自上次计圈以来沿赛道累计跑了多少米（倒退会减）。用来分辨「真的跑完一圈」和「刚过线又被顶回去再过线」 */
+  private lapDist: number[] = [];
   private finishCount = 0;
   private standings: Standing[] = [];
+  /** 排名用的排序缓冲，避免每步都新建数组 */
+  private order: Racer[] = [];
+  private stepCount = 0;
+  /** 出发时比赛时钟的起点：联机迟到出发时用来对齐服务器的开赛时刻 */
+  private startOffset = 0;
+  /** 有车完赛或退赛：下一步立刻重算排名 */
+  private standingsDirty = true;
   private prevPlayerRank = 0;
   private countShown = 3;
 
@@ -76,6 +94,7 @@ export class Race implements RaceContext {
       r.state.progress = r.state.lap * this.track.length + r.state.s;
       this.racers.push(r);
       this.prevS.push(r.state.s);
+      this.lapDist.push(0);
     });
     this.player = player;
     this.items = new ItemSystem(this);
@@ -90,8 +109,13 @@ export class Race implements RaceContext {
   removeRacer(id: number): boolean {
     const i = this.racers.findIndex((r) => r.id === id);
     if (i < 0 || this.racers[i]!.kind === 'player') return false;
+    const leaving = this.racers[i]!;
     this.racers.splice(i, 1);
     this.prevS.splice(i, 1);
+    this.lapDist.splice(i, 1);
+    // 已经完赛的退出：后面完赛的人名次往前补一位
+    if (leaving.state.finished) this.finishCount = Math.max(0, this.finishCount - 1);
+    this.standingsDirty = true;
     return true;
   }
 
@@ -110,14 +134,25 @@ export class Race implements RaceContext {
     this.emit({ type: 'countdown', n: 3 });
   }
 
+  /**
+   * 联机：按服务器的开赛时刻对齐倒计时和比赛时钟。remaining 是距开赛还有多少秒，已经过了就是负数。
+   * 标签页在后台时本地时钟会停，回来后倒计时直接跳到剩下的时间。
+   */
+  syncStart(remaining: number): void {
+    if (this.phase !== 'countdown' || remaining >= this.countdown) return;
+    this.countdown = Math.max(remaining, 0.05);
+    this.startOffset = Math.max(0, 0.05 - remaining);
+  }
+
   step(dt: number): void {
     this.clock += dt;
+    this.stepCount++;
     if (this.phase === 'countdown') {
       this.countdown -= dt;
       if (this.countdown <= 1e-6) {
         this.countdown = 0;
         this.phase = 'racing';
-        this.time = 0;
+        this.time = this.startOffset;
         this.emit({ type: 'go' });
         this.player?.onGo(this);
       } else {
@@ -149,7 +184,8 @@ export class Race implements RaceContext {
         (r as AIVehicle).rubber = 1 - clamp(gap / 450, -0.08, 0.08);
       }
     }
-    this.updateStandings();
+    // 排名不必每步都重算：30 Hz 足够；有车完赛或退赛时立刻重算
+    if (this.standingsDirty || this.stepCount % 4 === 0) this.updateStandings();
   }
 
   /** 车与车的圆形碰撞。AI 之间不处理（它们靠横向避让）。 */
@@ -190,8 +226,10 @@ export class Race implements RaceContext {
         const rel = (bs.vx - as.vx) * nx + (bs.vz - as.vz) * nz;
         if (rel < 0) {
           const imp = (-(1 + 0.3) * rel) / (1 / ma + 1 / mb);
-          a.displace(0, 0, (-imp / ma) * nx, (-imp / ma) * nz);
-          b.displace(0, 0, (imp / mb) * nx, (imp / mb) * nz);
+          const dva = Math.min(imp / ma, PHYS.COLLISION_MAX_DV);
+          const dvb = Math.min(imp / mb, PHYS.COLLISION_MAX_DV);
+          a.displace(0, 0, -dva * nx, -dva * nz);
+          b.displace(0, 0, dvb * nx, dvb * nz);
         }
       }
     }
@@ -199,45 +237,96 @@ export class Race implements RaceContext {
 
   private updateLaps(): void {
     const L = this.track.length;
+    const racing = this.phase !== 'grid' && this.phase !== 'countdown';
+    let finishedNow: { r: Racer; over: number }[] | null = null;
     for (let i = 0; i < this.racers.length; i++) {
       const r = this.racers[i]!;
       const st = r.state;
       const ds = st.s - this.prevS[i]!;
       this.prevS[i] = st.s;
+      if (r.kind === 'remote') {
+        // 远端车的圈数和完赛由对方的位姿、事件直接给出（见 RaceView），这里只跟住它的 s
+        continue;
+      }
+      // 沿赛道实际移动了多少米：过线时 s 会回绕，要把那一圈补回来
+      let moved = ds;
       if (ds < -L / 2) {
+        moved = ds + L;
         st.lap++;
-        if (st.lap > 0 && !st.finished) {
+        const dist = (this.lapDist[i] = this.lapDist[i]! + moved);
+        // 真的跑完一圈才计圈：刚过线被顶回去再过线、倒车过线再回来，都不算
+        if (st.lap > 0 && !st.finished && dist > L * 0.9) {
           const lapTime = this.time - st.lapStart;
           st.lastLap = lapTime;
           const best = st.bestLap === 0 || lapTime < st.bestLap;
           if (best) st.bestLap = lapTime;
           st.lapStart = this.time;
+          this.lapDist[i] = 0;
           this.emit({ type: 'lap', racer: r.id, lap: st.lap, lapTime, best });
         }
       } else if (ds > L / 2) {
+        moved = ds - L;
         st.lap--;
+        this.lapDist[i] = this.lapDist[i]! + moved;
+      } else {
+        this.lapDist[i] = this.lapDist[i]! + moved;
       }
       st.progress = st.lap * L + st.s;
-      if (!st.finished && st.lap >= this.totalLaps && this.phase !== 'grid' && this.phase !== 'countdown') {
-        st.finished = true;
-        st.finishTime = this.time;
-        st.rank = ++this.finishCount;
-        this.emit({ type: 'finish', racer: r.id, time: this.time, rank: st.rank });
-        if (r === this.player) this.phase = 'finished';
+      if (!st.finished && st.lap >= this.totalLaps && racing) {
+        (finishedNow ??= []).push({ r, over: st.s });
       }
     }
+    if (finishedNow) {
+      // 同一时刻冲线的车，谁冲得远谁名次靠前
+      finishedNow.sort((a, b) => b.over - a.over);
+      for (const { r } of finishedNow) this.markFinished(r, this.time);
+    }
+  }
+
+  /** 记一辆车完赛：名次按冲线先后，时间用给定的（远端车用对方报的） */
+  private markFinished(r: Racer, time: number): void {
+    const st = r.state;
+    if (st.finished) return;
+    st.finished = true;
+    st.finishTime = time;
+    st.rank = ++this.finishCount;
+    if (r.kind === 'remote') {
+      st.lap = Math.max(st.lap, this.totalLaps);
+      st.progress = st.lap * this.track.length + st.s;
+    }
+    this.standingsDirty = true;
+    this.emit({ type: 'finish', racer: r.id, time, rank: st.rank });
+    if (r === this.player) this.phase = 'finished';
+  }
+
+  /**
+   * 联机：远端车报告完赛。time 是对方报的完赛时间；还没收到对方的完赛事件时传 null，先按本机时钟记。
+   */
+  remoteFinished(id: number, time: number | null): void {
+    const r = this.racers.find((x) => x.id === id);
+    if (!r || r.kind !== 'remote') return;
+    const st = r.state;
+    const t = time !== null && Number.isFinite(time) && time > 0 ? time : null;
+    if (st.finished) {
+      // 对方的完赛时间以他那边为准
+      if (t !== null && t !== st.finishTime) {
+        st.finishTime = t;
+        this.standingsDirty = true;
+      }
+      return;
+    }
+    this.markFinished(r, t ?? this.time);
   }
 
   private updateStandings(): void {
     const L = this.track.length;
-    const order = [...this.racers].sort((a, b) => {
-      const sa = a.state;
-      const sb = b.state;
-      if (sa.finished !== sb.finished) return sa.finished ? -1 : 1;
-      if (sa.finished) return sa.rank - sb.rank;
-      return sb.progress - sa.progress;
-    });
-    const standings: Standing[] = order.map((r, k) => {
+    const order = this.order;
+    order.length = 0;
+    for (const r of this.racers) order.push(r);
+    order.sort(compareRacers);
+    const standings: Standing[] = [];
+    for (let k = 0; k < order.length; k++) {
+      const r = order[k]!;
       const st = r.state;
       st.rank = k + 1;
       let time = st.finishTime;
@@ -246,7 +335,7 @@ export class Race implements RaceContext {
         const avg = clamp(st.progress / Math.max(this.time, 1), 25, 70);
         time = this.time + Math.max(0, this.totalLaps * L - st.progress) / avg;
       }
-      return {
+      standings.push({
         id: r.id,
         name: r.name,
         rank: k + 1,
@@ -256,9 +345,10 @@ export class Race implements RaceContext {
         time,
         isPlayer: r.kind === 'player',
         paint: r.paint,
-      };
-    });
+      });
+    }
     this.standings = standings;
+    this.standingsDirty = false;
 
     const p = this.player;
     if (p) {

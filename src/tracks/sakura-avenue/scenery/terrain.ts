@@ -187,7 +187,7 @@ export function buildTerrain(
   // ------------------------------------------------------------ 网格
   const b = track.bounds;
   const pad = 70;
-  const fine = low ? 7 : 4.6;
+  const fine = low ? 9 : 4.6;
   const xs = axis(b.minX - pad, b.maxX + pad, fine, 620, 1.13);
   const zs = axis(b.minZ - pad, b.maxZ + pad, fine, 620, 1.13);
   const nx = xs.length;

@@ -115,6 +115,24 @@ function parseLeadBar(text: string, title: string, bar: number): Array<[number, 
   return out;
 }
 
+/**
+ * 节奏模板字段和它们的中文名。
+ * 用映射类型从 Section 推出来：以后 Section 加了新的模板字段，这里不补上就会类型报错，断言不会漏掉。
+ */
+type TemplateKey = Exclude<
+  NonNullable<{ [K in keyof Section]: NonNullable<Section[K]> extends string ? K : never }[keyof Section]>,
+  'lead'
+>;
+const TEMPLATE_NAMES: Record<TemplateKey, string> = {
+  kick: '底鼓',
+  snare: '小军鼓',
+  clap: '拍手',
+  hat: '踩镲',
+  open: '开镲',
+  bass: '贝斯',
+  stab: '和弦',
+};
+
 export function compileSong(def: SongDef): CompiledSong {
   const bars = def.chords.length;
   const steps = bars * STEPS;
@@ -130,6 +148,13 @@ export function compileSong(def: SongDef): CompiledSong {
   for (const sec of def.sections) {
     if (sec.bars[0] !== covered) throw new Error(`「${def.title}」第 ${sec.bars[0] + 1} 段和上一段没有接上`);
     covered = sec.bars[1];
+    // 节奏模板按下标 0..15 读：短了会被当成休止悄悄吞掉，长了永远读不到，所以长度不对就直接报错
+    for (const key of Object.keys(TEMPLATE_NAMES) as TemplateKey[]) {
+      const tpl = sec[key];
+      if (tpl !== undefined && tpl.length !== STEPS) {
+        throw new Error(`「${def.title}」第 ${sec.bars[0] + 1} 段的${TEMPLATE_NAMES[key]}模板是 ${tpl.length} 个字符，应为 ${STEPS} 个`);
+      }
+    }
   }
   if (covered !== bars) throw new Error(`「${def.title}」段落共 ${covered} 小节，和弦只有 ${bars} 小节`);
 

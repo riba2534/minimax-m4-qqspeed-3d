@@ -73,9 +73,12 @@ interface Stage {
   track: Track;
   ground: Ground;
   low: boolean;
-  groups: Map<string, { solid: MeshBuilder; glow: MeshBuilder }>;
+  /** solid：会投影的实体；glow：自发光；plain：不投影的小细节（灯笼的上下盖、看台上的观众） */
+  groups: Map<string, { solid: MeshBuilder; glow: MeshBuilder; plain: MeshBuilder }>;
   signs: THREE.BufferGeometry[];
   cur: { x: number; y: number; z: number; rot: number };
+  /** 当前摆放的物件对应的 plain 拼装器 */
+  plain: MeshBuilder;
 }
 
 function place(
@@ -89,9 +92,11 @@ function place(
   scale = 1,
 ): void {
   let g = st.groups.get(group);
-  if (!g) st.groups.set(group, (g = { solid: new MeshBuilder(), glow: new MeshBuilder() }));
+  if (!g) st.groups.set(group, (g = { solid: new MeshBuilder(), glow: new MeshBuilder(), plain: new MeshBuilder() }));
   g.solid.at(x, y, z, rot, scale);
   g.glow.at(x, y, z, rot, scale);
+  g.plain.at(x, y, z, rot, scale);
+  st.plain = g.plain;
   st.cur = { x, y, z, rot };
   fn(g.solid, g.glow);
 }
@@ -111,10 +116,10 @@ function sign(st: Stage, cell: number, w: number, lx: number, ly: number, lz: nu
   st.signs.push(geo);
 }
 
-function paperLantern(s: MeshBuilder, g: MeshBuilder, x: number, y: number, z: number, color: string, r = 0.3, h = 0.6): void {
+function paperLantern(s: MeshBuilder, g: MeshBuilder, p: MeshBuilder, x: number, y: number, z: number, color: string, r = 0.3, h = 0.6): void {
   g.add(sph(r, 7, 5), glow(color), [x, y, z], [0, 0, 0], [1, h / (2 * r), 1]);
-  s.add(cyl(r * 0.5, r * 0.5, 0.08, 6, true), C.rope, [x, y + h / 2 + 0.02, z]);
-  s.add(cyl(r * 0.5, r * 0.5, 0.08, 6, true), C.rope, [x, y - h / 2 - 0.02, z]);
+  p.add(cyl(r * 0.5, r * 0.5, 0.08, 6, true), C.rope, [x, y + h / 2 + 0.02, z]);
+  p.add(cyl(r * 0.5, r * 0.5, 0.08, 6, true), C.rope, [x, y - h / 2 - 0.02, z]);
 }
 
 function stoneLantern(s: MeshBuilder, g: MeshBuilder, x: number, z: number, y = 0): void {
@@ -157,7 +162,7 @@ function torii(st: Stage, group: string, s: number): void {
     for (let i = 0; i < 7; i++) {
       const x = (i - 3) * half * 0.26;
       b.add(cyl(0.02, 0.02, 0.5, 4, true), C.rope, [x, 8.2, 0]);
-      paperLantern(b, g, x, 7.65, 0, cols[i % 3]!, 0.34, 0.7);
+      paperLantern(b, g, st.plain, x, 7.65, 0, cols[i % 3]!, 0.34, 0.7);
     }
   });
 }
@@ -179,7 +184,7 @@ function lanternString(st: Stage, group: string, s: number, count: number): void
     for (let i = 0; i < N; i++) b.beam(at(i / N), at((i + 1) / N), 0.045, C.rope);
     for (let i = 0; i < count; i++) {
       const p = at((i + 0.5) / count);
-      paperLantern(b, g, p.x, p.y - 0.5, p.z, cols[i % 3]!, 0.3, 0.62);
+      paperLantern(b, g, st.plain, p.x, p.y - 0.5, p.z, cols[i % 3]!, 0.3, 0.62);
     }
   });
 }
@@ -201,7 +206,7 @@ function tunnelLanterns(st: Stage, group: string): void {
           b.beam(prev!, p, 0.04, C.rope);
           b.beam(prev!, mid.clone().setY(mid.y - 0.25), 0.04, C.rope);
           b.beam(mid.clone().setY(mid.y - 0.25), p, 0.04, C.rope);
-          paperLantern(b, g, mid.x, mid.y - 0.75, mid.z, cols[k % 3]!, 0.27, 0.56);
+          paperLantern(b, g, st.plain, mid.x, mid.y - 0.75, mid.z, cols[k % 3]!, 0.27, 0.56);
         });
         k++;
       }
@@ -259,7 +264,7 @@ function teaHouse(st: Stage): void {
       b.add(box(1.8, 0.1, 0.62), C.vermilion, [x, 0.55, z + 0.2]);
       for (const sx of [-0.75, 0.75]) b.add(box(0.1, 0.5, 0.5), C.woodDark, [x + sx, 0.25, z + 0.2]);
     }
-    for (const x of [-5.6, -1.9, 1.9, 5.6]) paperLantern(b, g, x, 3.35, 4.6, Math.abs(x) > 3 ? '#ff5a78' : '#fff0d0', 0.3, 0.62);
+    for (const x of [-5.6, -1.9, 1.9, 5.6]) paperLantern(b, g, st.plain, x, 3.35, 4.6, Math.abs(x) > 3 ? '#ff5a78' : '#fff0d0', 0.3, 0.62);
     b.add(cyl(0.42, 0.38, 0.85, 10), C.wood, [6.1, 1.13, 2.6]);
     b.add(box(0.8, 0.6, 0.8), C.wood, [5.2, 1.0, 3.3], [0, 0.3, 0]);
     b.add(box(0.6, 0.5, 0.6), C.woodDark, [5.3, 1.55, 3.25], [0, 0.5, 0]);
@@ -278,7 +283,7 @@ function stall(st: Stage, x: number, z: number, rot: number, kind: number): void
     for (const sx of [-1.3, 1.3]) for (const sz of [-0.62, 0.62]) b.add(box(0.08, 2.4, 0.08), C.woodDark, [sx, 1.9, sz]);
     for (let i = 0; i < 6; i++) b.add(box(0.48, 0.05, 2.1), i % 2 ? '#fff6f2' : C.pink, [-1.2 + i * 0.48, 3.05, 0.2], [0.2, 0, 0]);
     b.add(box(2.9, 0.22, 0.05), C.vermilion, [0, 2.78, 1.22]);
-    paperLantern(b, g, -1.42, 2.3, 0.95, '#ff5a78', 0.24, 0.5);
+    paperLantern(b, g, st.plain, -1.42, 2.3, 0.95, '#ff5a78', 0.24, 0.5);
     if (kind === 0) {
       // 三色团子
       for (let i = 0; i < 5; i++) {
@@ -317,10 +322,10 @@ function grandstand(st: Stage): void {
       b.add(box(34, top + 0.4, 1.25), '#d9d2c8', [0, (top - 0.4) / 2, z]);
       for (let k = 0; k < 10; k++) b.add(box(3.3, 0.08, 0.55), (k + i) % 2 ? '#fff6f2' : '#ff9dbb', [-15.3 + k * 3.4, top + 0.04, z]);
       for (let k = 0; k < 17; k++) {
-        if (r() < 0.25) continue;
+        if (r() < (st.low ? 0.55 : 0.25)) continue;
         const x = -16 + r() * 32;
-        b.add(cyl(0.16, 0.2, 0.56, 6, true), shirts[Math.floor(r() * shirts.length)]!, [x, top + 0.36, z]);
-        b.add(sph(0.15, 6, 4), '#f2d3bd', [x, top + 0.8, z]);
+        st.plain.add(cyl(0.16, 0.2, 0.56, 6, true), shirts[Math.floor(r() * shirts.length)]!, [x, top + 0.36, z]);
+        st.plain.add(sph(0.15, 6, 4), '#f2d3bd', [x, top + 0.8, z]);
       }
     }
     b.add(box(34.4, 5.6, 0.3), C.plaster, [0, 2.6, -6.4]);
@@ -445,7 +450,7 @@ function pavilion(st: Stage): void {
     b.add(cone(4.3, 1.9, 6), C.roof, [0, 4.1, 0]);
     b.add(sph(0.22, 6, 4), C.gold, [0, 5.15, 0]);
     stoneLantern(b, g, 3.6, -4.2);
-    paperLantern(b, g, 0, 2.6, 0, '#ff9cc0', 0.36, 0.74);
+    paperLantern(b, g, st.plain, 0, 2.6, 0, '#ff9cc0', 0.36, 0.74);
   });
 }
 
@@ -533,7 +538,7 @@ function giantTree(st: Stage): void {
   const p = SPOTS.giantTree;
   const y = st.ground.height(p.x, p.z) - 0.4;
   const mat = st.kit.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }));
-  const tree = new THREE.Mesh(st.kit.own(sakuraGeo(11, 1)), mat);
+  const tree = new THREE.Mesh(st.kit.own(sakuraGeo(11, st.low ? 2 : 1)), mat);
   tree.position.set(p.x, y, p.z);
   tree.scale.setScalar(2.7);
   tree.rotation.y = 1.1;
@@ -624,7 +629,7 @@ const _axisY = new THREE.Vector3(0, 1, 0);
 const _axisZ = new THREE.Vector3(0, 0, 1);
 
 export function buildProps(scene: THREE.Object3D, track: Track, ground: Ground, kit: Kit, low: boolean): Props {
-  const st: Stage = { kit, scene, track, ground, low, groups: new Map(), signs: [], cur: { x: 0, y: 0, z: 0, rot: 0 } };
+  const st: Stage = { kit, scene, track, ground, low, groups: new Map(), signs: [], cur: { x: 0, y: 0, z: 0, rot: 0 }, plain: new MeshBuilder() };
   const L = track.length;
   const at = (s: number): number => ((s % L) + L) % L;
 
@@ -692,6 +697,12 @@ export function buildProps(scene: THREE.Object3D, track: Track, ground: Ground, 
     solid.receiveShadow = true;
     kit.add(scene, solid);
     if (!grp.glow.empty) kit.add(scene, new THREE.Mesh(kit.own(grp.glow.build()), glowMat));
+    if (!grp.plain.empty) {
+      const plain = new THREE.Mesh(kit.own(grp.plain.build()), solidMat);
+      plain.name = `props-plain-${name}`;
+      plain.receiveShadow = true;
+      kit.add(scene, plain);
+    }
   }
   if (st.signs.length) {
     const geo = kit.own(mergeGeometries(st.signs, false)!);

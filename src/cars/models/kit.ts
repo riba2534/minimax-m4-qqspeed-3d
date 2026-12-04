@@ -411,26 +411,24 @@ export class Kit {
   add(mat: string, geo: THREE.BufferGeometry, crease?: number): void {
     const g = geo.index ? geo.toNonIndexed() : geo;
     const src = g.getAttribute('position');
+    const sn = crease === undefined ? g.getAttribute('normal') : null;
     const p: number[] = [];
-    for (let i = 0; i < src.count; i++) {
-      _v.fromBufferAttribute(src, i).applyMatrix4(this.m);
-      p.push(_v.x, _v.y, _v.z);
-    }
-    let n: number[];
-    const sn = g.getAttribute('normal');
-    if (crease === undefined && sn) {
-      _m3.getNormalMatrix(this.m);
-      n = [];
-      for (let i = 0; i < sn.count; i++) {
-        _v.fromBufferAttribute(sn, i).applyMatrix3(_m3).normalize();
-        n.push(_v.x, _v.y, _v.z);
+    const n: number[] = [];
+    if (sn) _m3.getNormalMatrix(this.m);
+    const count = src.count - (src.count % 3);
+    for (let i = 0; i < count; i += 3) {
+      // 镜像变换把三角形绕序翻成了顺时针（法线朝里、会被背面剔除），交换后两个顶点恢复逆时针。
+      // 法线矩阵对镜像同样成立，所以自带法线照常变换、不用再取反。
+      for (const k of this.flip ? [i, i + 2, i + 1] : [i, i + 1, i + 2]) {
+        _v.fromBufferAttribute(src, k).applyMatrix4(this.m);
+        p.push(_v.x, _v.y, _v.z);
+        if (sn) {
+          _v.fromBufferAttribute(sn, k).applyMatrix3(_m3).normalize();
+          n.push(_v.x, _v.y, _v.z);
+        }
       }
-      // 镜像后绕序已翻转，法线也要跟着翻
-      if (this.flip) for (let i = 0; i < n.length; i++) n[i] = -n[i]!;
-    } else {
-      n = creaseNormals(p, crease ?? 0.6);
     }
-    this.push(mat, p, n);
+    this.push(mat, p, sn ? n : creaseNormals(p, crease ?? 0.6));
   }
 
   /**
