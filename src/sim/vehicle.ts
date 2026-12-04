@@ -104,12 +104,8 @@ export class PlayerVehicle implements Racer {
     }
     if (race.phase !== 'racing') {
       // 倒计时：车不动，只记按键边沿
-      if (this.input.throttle && !st.prevThrottle) this.throttleEdgeClock = race.clock;
-      st.prevThrottle = this.input.throttle;
-      st.prevDrift = this.input.drift;
-      st.prevNitro = this.input.nitro;
-      st.prevItem = this.input.item;
-      st.prevReset = this.input.reset;
+      if (this.upEdge()) this.throttleEdgeClock = race.clock;
+      this.rememberInput();
       st.throttle = this.input.throttle;
       return;
     }
@@ -161,7 +157,7 @@ export class PlayerVehicle implements Racer {
     const brake = active && inp.brake;
     const steerIn = active ? clamp(inp.steer, -1, 1) : 0;
     const driftKey = active && inp.drift;
-    const upEdge = inp.throttle && !st.prevThrottle;
+    const upEdge = this.upEdge();
     const driftEdge = inp.drift && !st.prevDrift;
     const nitroEdge = inp.nitro && !st.prevNitro;
     const resetEdge = inp.reset && !st.prevReset;
@@ -396,11 +392,25 @@ export class PlayerVehicle implements Racer {
     if (st.speed > 0.3) st.velAng = Math.atan2(st.vx, st.vz);
     st.fwdSpeed = st.vx * hx + st.vz * hz;
     st.slip = st.speed > 0.3 ? angleDiff(st.heading, st.velAng) : 0;
+    this.rememberInput();
+  }
+
+  /** 油门上升沿：重新按下油门，或者按了一下小喷键 */
+  private upEdge(): boolean {
+    const inp = this.input;
+    const st = this.state;
+    return (inp.throttle && !st.prevThrottle) || (inp.boost && !st.prevBoost);
+  }
+
+  private rememberInput(): void {
+    const inp = this.input;
+    const st = this.state;
     st.prevThrottle = inp.throttle;
     st.prevDrift = inp.drift;
     st.prevNitro = inp.nitro;
     st.prevItem = inp.item;
     st.prevReset = inp.reset;
+    st.prevBoost = inp.boost;
   }
 
   /** 把车放回赛道中央、车头朝前 */

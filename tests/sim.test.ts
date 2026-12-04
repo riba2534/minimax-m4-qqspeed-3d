@@ -123,6 +123,30 @@ describe('车辆手感', () => {
     expect(p.state.boostTime).toBeGreaterThan(0);
   });
 
+  it('小喷键：按住油门不放，按一下小喷键也能触发小喷', () => {
+    const race = soloRace();
+    const p = race.player!;
+    const bot = new BotDriver({ drift: false, nitro: false });
+    run(race, 4.5, () => Object.assign(p.input, bot.update(p.state, track, DT)));
+    run(race, 0.35, () => {
+      p.input.throttle = true;
+      p.input.steer = 1;
+      p.input.drift = true;
+    });
+    p.input.drift = false;
+    p.input.steer = 0;
+    race.step(DT);
+    race.drainEvents();
+    // 油门一直按着，只按小喷键
+    p.input.boost = true;
+    race.step(DT);
+    expect(race.drainEvents()).toContainEqual({ type: 'boost', racer: p.id, kind: 'mini' });
+    // 一直按着不放不会重复触发
+    race.step(DT);
+    expect(race.drainEvents().some((e) => e.type === 'boost')).toBe(false);
+    p.input.boost = false;
+  });
+
   it('漂移时间太短不算数，没有小喷', () => {
     const race = soloRace();
     const p = race.player!;

@@ -26,10 +26,12 @@ export interface InputState {
   item: boolean;
   /** R 复位 */
   reset: boolean;
+  /** 小喷键（触屏用）：和重新按下油门一样，只产生一次上升沿 */
+  boost: boolean;
 }
 
 export function emptyInput(): InputState {
-  return { throttle: false, brake: false, steer: 0, drift: false, nitro: false, item: false, reset: false };
+  return { throttle: false, brake: false, steer: 0, drift: false, nitro: false, item: false, reset: false, boost: false };
 }
 
 // ---------------------------------------------------------------- 车辆
@@ -113,6 +115,7 @@ export interface VehicleState {
   prevNitro: boolean;
   prevItem: boolean;
   prevReset: boolean;
+  prevBoost: boolean;
 }
 
 export function createVehicleState(): VehicleState {
@@ -129,7 +132,7 @@ export function createVehicleState(): VehicleState {
     stun: 0, shield: 0, shock: 0, magnet: 0, fog: 0,
     finished: false, finishTime: 0, rank: 0,
     lapStart: 0, bestLap: 0, lastLap: 0,
-    prevThrottle: false, prevDrift: false, prevNitro: false, prevItem: false, prevReset: false,
+    prevThrottle: false, prevDrift: false, prevNitro: false, prevItem: false, prevReset: false, prevBoost: false,
   };
 }
 

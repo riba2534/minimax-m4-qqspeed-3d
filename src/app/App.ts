@@ -60,6 +60,7 @@ export class App {
     this.fixSelections();
 
     const ctx: UIContext = {
+      online: false,
       tracks: entries.map((e) => e.info),
       cars: CAR_SPECS,
       selections: this.selections,

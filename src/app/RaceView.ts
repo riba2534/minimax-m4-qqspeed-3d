@@ -234,6 +234,7 @@ export class RaceView {
       });
     }
     return {
+      mode: this.race.mode,
       minimap: this.track.minimap,
       bounds: this.track.bounds,
       cars: this.race.racers.map((r) => ({

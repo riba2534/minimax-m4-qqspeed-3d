@@ -79,6 +79,7 @@ export class Input {
     inp.nitro = k('ControlLeft', 'ControlRight', 'KeyN') || (mode === 'speed' && space) || v.has('nitro');
     inp.item = (mode === 'item' && space) || v.has('item');
     inp.reset = k('KeyR') || v.has('reset');
+    inp.boost = v.has('boost');
 
     // 手柄：左摇杆转向，A / RT 油门，B / LT 刹车，RB / X 漂移，LB / Y 氮气，十字键上 道具，Start 暂停
     const pads = typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : [];
