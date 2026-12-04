@@ -31,6 +31,9 @@ export class Input {
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
     window.addEventListener('pointerdown', this.onPointer);
+    // 触屏上 pointerdown 不算用户手势，抬起才算；音频要靠这个解锁
+    window.addEventListener('pointerup', this.onPointer);
+    window.addEventListener('touchend', this.onPointer);
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
@@ -109,5 +112,7 @@ export class Input {
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
     window.removeEventListener('pointerdown', this.onPointer);
+    window.removeEventListener('pointerup', this.onPointer);
+    window.removeEventListener('touchend', this.onPointer);
   }
 }

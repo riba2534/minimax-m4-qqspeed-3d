@@ -12,6 +12,7 @@
  *
  * 页面渲染出第一帧后把 window.__ready 设为 true，配合 scripts/shot.mjs 截图。
  */
+import * as THREE from 'three';
 import { buildCarModel, CAR_SPECS } from '../src/cars';
 import { Rng, hashString } from '../src/core/rng';
 import { CarVisual } from '../src/render/carVisual';
@@ -56,8 +57,8 @@ let s = num('s', 0);
 const d = num('d', 0);
 const h = num('h', 5);
 const speed = num('speed', 45);
-const focus = { x: 0, y: 0, z: 0 };
-const look = { x: 0, y: 0, z: 0 };
+const focus = new THREE.Vector3();
+const look = new THREE.Vector3();
 
 let race: Race | null = null;
 let visual: CarVisual | null = null;
@@ -134,7 +135,9 @@ const frame = (now: number): void => {
 
   tv.update(dt);
   scenery?.update?.(dt, gfx.camera);
-  env.update(gfx.camera, view === 'top' || view === 'free' ? track.worldAt(s, 0, look) : focus);
+  // 俯视和自由机位时阴影跟着赛道走，跑道起点取当前 s
+  if (view === 'top' || view === 'free') track.worldAt(s, 0, look);
+  env.update(gfx.camera, view === 'top' || view === 'free' ? look : focus);
   gfx.render(dt);
 
   frames++;
