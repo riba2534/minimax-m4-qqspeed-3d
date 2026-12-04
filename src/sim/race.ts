@@ -1,0 +1,286 @@
+import { clamp } from '../core/math';
+import { Rng } from '../core/rng';
+import { AIVehicle, RemoteVehicle } from './autopilot';
+import { ItemSystem } from './items';
+import { PHYS } from './physics';
+import type { RaceContext, Racer } from './racer';
+import type { Track } from './track';
+import type { GameMode, HudSnapshot, RaceEvent, RacePhase, RacerSetup, Standing } from './types';
+import { PlayerVehicle } from './vehicle';
+
+export interface RaceConfig {
+  track: Track;
+  mode: GameMode;
+  laps: number;
+  /** 第一个 kind 为 player 的条目是本机玩家，其余按顺序排在前面发车 */
+  racers: RacerSetup[];
+  seed?: number;
+}
+
+/**
+ * 一场比赛的全部规则：倒计时、推进每辆车、碰撞、计圈、排名、道具、完赛。
+ * 纯逻辑，不碰渲染。每帧调 step(dt)，再用 drainEvents() 取走这一帧发生的事件。
+ */
+export class Race implements RaceContext {
+  readonly track: Track;
+  readonly mode: GameMode;
+  readonly totalLaps: number;
+  readonly racers: Racer[] = [];
+  readonly player: PlayerVehicle | null;
+  readonly items: ItemSystem;
+  readonly rng: Rng;
+
+  phase: RacePhase = 'grid';
+  /** 总时钟，含倒计时 */
+  clock = 0;
+  /** 比赛时钟，出发后才走 */
+  time = 0;
+  /** 倒计时剩余秒数，3 → 0 */
+  countdown = 3;
+
+  private events: RaceEvent[] = [];
+  private prevS: number[] = [];
+  private finishCount = 0;
+  private standings: Standing[] = [];
+  private prevPlayerRank = 0;
+  private countShown = 3;
+
+  constructor(cfg: RaceConfig) {
+    this.track = cfg.track;
+    this.mode = cfg.mode;
+    this.totalLaps = Math.max(1, cfg.laps);
+    this.rng = new Rng(cfg.seed ?? 20261204);
+
+    const playerSetup = cfg.racers.find((r) => r.kind === 'player');
+    const others = cfg.racers.filter((r) => r.kind !== 'player');
+    const ordered = playerSetup ? [...others, playerSetup] : others;
+    let player: PlayerVehicle | null = null;
+    ordered.forEach((s, id) => {
+      let r: Racer;
+      if (s.kind === 'player') {
+        player = new PlayerVehicle(id, s.name, s.spec, s.paint);
+        r = player;
+      } else if (s.kind === 'remote') {
+        r = new RemoteVehicle(id, s.name, s.spec, s.paint);
+      } else {
+        r = new AIVehicle(id, s.name, s.spec, s.paint, s.skill ?? 0.9, id * 7919 + 13);
+      }
+      r.placeOnGrid(this.track, id);
+      r.state.lap = -1;
+      r.state.progress = r.state.lap * this.track.length + r.state.s;
+      this.racers.push(r);
+      this.prevS.push(r.state.s);
+    });
+    this.player = player;
+    this.items = new ItemSystem(this);
+    this.updateStandings();
+  }
+
+  emit(ev: RaceEvent): void {
+    this.events.push(ev);
+  }
+
+  /** 取走自上次调用以来累积的事件 */
+  drainEvents(): RaceEvent[] {
+    if (this.events.length === 0) return [];
+    const out = this.events;
+    this.events = [];
+    return out;
+  }
+
+  startCountdown(): void {
+    if (this.phase !== 'grid') return;
+    this.phase = 'countdown';
+    this.countdown = 3;
+    this.emit({ type: 'countdown', n: 3 });
+  }
+
+  step(dt: number): void {
+    this.clock += dt;
+    if (this.phase === 'countdown') {
+      this.countdown -= dt;
+      if (this.countdown <= 1e-6) {
+        this.countdown = 0;
+        this.phase = 'racing';
+        this.time = 0;
+        this.emit({ type: 'go' });
+        this.player?.onGo(this);
+      } else {
+        const n = Math.ceil(this.countdown - 1e-6);
+        if (n !== this.countShown) {
+          this.countShown = n;
+          this.emit({ type: 'countdown', n });
+        }
+      }
+    }
+    if (this.phase === 'racing' || this.phase === 'finished') this.time += dt;
+
+    // 道具键的边沿要在玩家车更新 prevItem 之前读
+    const p = this.player;
+    const wantItem = !!p && p.input.item && !p.state.prevItem && this.phase === 'racing';
+
+    for (const r of this.racers) r.step(dt, this);
+
+    this.collide();
+    this.updateLaps();
+    this.items.step(dt);
+    if (p && wantItem && this.mode === 'item') this.items.use(p);
+
+    // 橡皮筋：AI 领先玩家太多就放慢，落后太多就追一追
+    if (p) {
+      for (const r of this.racers) {
+        if (r.kind !== 'ai') continue;
+        const gap = r.state.progress - p.state.progress;
+        (r as AIVehicle).rubber = 1 - clamp(gap / 450, -0.08, 0.08);
+      }
+    }
+    this.updateStandings();
+  }
+
+  /** 车与车的圆形碰撞。AI 之间不处理（它们靠横向避让）。 */
+  private collide(): void {
+    const rs = this.racers;
+    const R = PHYS.CAR_RADIUS * 2;
+    for (let i = 0; i < rs.length; i++) {
+      for (let j = i + 1; j < rs.length; j++) {
+        const a = rs[i]!;
+        const b = rs[j]!;
+        if (a.kind === 'ai' && b.kind === 'ai') continue;
+        if (a.kind === 'remote' && b.kind === 'remote') continue;
+        const as = a.state;
+        const bs = b.state;
+        const dx = bs.x - as.x;
+        const dz = bs.z - as.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 >= R * R || d2 < 1e-6 || Math.abs(as.y - bs.y) > 2) continue;
+        const dist = Math.sqrt(d2);
+        const nx = dx / dist;
+        const nz = dz / dist;
+        const overlap = R - dist;
+        const ma = a.spec.weight;
+        const mb = b.spec.weight;
+        // 玩家撞 AI 时自己让得多一些
+        let wa = mb / (ma + mb);
+        let wb = ma / (ma + mb);
+        if (a.kind === 'player' && b.kind !== 'player') {
+          wa = 0.75;
+          wb = 0.25;
+        } else if (b.kind === 'player' && a.kind !== 'player') {
+          wa = 0.25;
+          wb = 0.75;
+        }
+        a.displace(-nx * overlap * wa, -nz * overlap * wa, 0, 0);
+        b.displace(nx * overlap * wb, nz * overlap * wb, 0, 0);
+        const rel = (bs.vx - as.vx) * nx + (bs.vz - as.vz) * nz;
+        if (rel < 0) {
+          const imp = (-(1 + 0.3) * rel) / (1 / ma + 1 / mb);
+          a.displace(0, 0, (-imp / ma) * nx, (-imp / ma) * nz);
+          b.displace(0, 0, (imp / mb) * nx, (imp / mb) * nz);
+        }
+      }
+    }
+  }
+
+  private updateLaps(): void {
+    const L = this.track.length;
+    for (let i = 0; i < this.racers.length; i++) {
+      const r = this.racers[i]!;
+      const st = r.state;
+      const ds = st.s - this.prevS[i]!;
+      this.prevS[i] = st.s;
+      if (ds < -L / 2) {
+        st.lap++;
+        if (st.lap > 0 && !st.finished) {
+          const lapTime = this.time - st.lapStart;
+          st.lastLap = lapTime;
+          const best = st.bestLap === 0 || lapTime < st.bestLap;
+          if (best) st.bestLap = lapTime;
+          st.lapStart = this.time;
+          this.emit({ type: 'lap', racer: r.id, lap: st.lap, lapTime, best });
+        }
+      } else if (ds > L / 2) {
+        st.lap--;
+      }
+      st.progress = st.lap * L + st.s;
+      if (!st.finished && st.lap >= this.totalLaps && this.phase !== 'grid' && this.phase !== 'countdown') {
+        st.finished = true;
+        st.finishTime = this.time;
+        st.rank = ++this.finishCount;
+        this.emit({ type: 'finish', racer: r.id, time: this.time, rank: st.rank });
+        if (r === this.player) this.phase = 'finished';
+      }
+    }
+  }
+
+  private updateStandings(): void {
+    const L = this.track.length;
+    const order = [...this.racers].sort((a, b) => {
+      const sa = a.state;
+      const sb = b.state;
+      if (sa.finished !== sb.finished) return sa.finished ? -1 : 1;
+      if (sa.finished) return sa.rank - sb.rank;
+      return sb.progress - sa.progress;
+    });
+    const standings: Standing[] = order.map((r, k) => {
+      const st = r.state;
+      st.rank = k + 1;
+      let time = st.finishTime;
+      if (!st.finished) {
+        // 还没跑完的车：按当前平均速度估一个完赛时间
+        const avg = clamp(st.progress / Math.max(this.time, 1), 25, 70);
+        time = this.time + Math.max(0, this.totalLaps * L - st.progress) / avg;
+      }
+      return {
+        id: r.id,
+        name: r.name,
+        rank: k + 1,
+        lap: clamp(st.lap + 1, 1, this.totalLaps),
+        progress: st.progress,
+        finished: st.finished,
+        time,
+        isPlayer: r.kind === 'player',
+        paint: r.paint,
+      };
+    });
+    this.standings = standings;
+
+    const p = this.player;
+    if (p) {
+      const rank = p.state.rank;
+      if (this.prevPlayerRank > 0 && rank < this.prevPlayerRank && this.phase === 'racing') {
+        this.emit({ type: 'overtake', racer: p.id, from: this.prevPlayerRank, to: rank });
+      }
+      this.prevPlayerRank = rank;
+    }
+  }
+
+  /** HUD 每帧要的数据 */
+  snapshot(): HudSnapshot {
+    const p = this.player;
+    const st = p?.state;
+    return {
+      phase: this.phase,
+      countdown: this.phase === 'countdown' ? Math.max(1, Math.ceil(this.countdown - 1e-6)) : 0,
+      time: this.time,
+      speedKmh: st ? Math.abs(st.fwdSpeed) * 3.6 : 0,
+      nitroGauge: st?.nitroGauge ?? 0,
+      nitroCount: st?.nitroCount ?? 0,
+      nitroActive: (st?.nitroTime ?? 0) > 0,
+      boostActive: (st?.boostTime ?? 0) > 0,
+      drifting: st?.drifting ?? false,
+      airborne: st ? !st.grounded : false,
+      lap: st ? clamp(st.lap + 1, 1, this.totalLaps) : 1,
+      totalLaps: this.totalLaps,
+      rank: st?.rank ?? 0,
+      total: this.racers.length,
+      lapTime: st ? this.time - st.lapStart : 0,
+      bestLap: st?.bestLap ?? 0,
+      lastLap: st?.lastLap ?? 0,
+      wrongWay: p?.wrongWay ?? false,
+      item: p?.item ?? null,
+      shield: (st?.shield ?? 0) > 0,
+      stunned: (st?.stun ?? 0) > 0,
+      standings: this.standings,
+    };
+  }
+}

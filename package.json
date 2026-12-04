@@ -1,0 +1,28 @@
+{
+  "name": "qqspeed-3d",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "QQ飞车 3D —— 浏览器里的 3D 漂移竞速游戏（Three.js + TypeScript）",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "track:check": "tsx scripts/track-check.ts",
+    "sim:bot": "tsx scripts/sim-bot.ts"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/three": "0.187.0",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.166.0"
+  }
+}
