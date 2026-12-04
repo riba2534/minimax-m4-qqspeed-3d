@@ -45,17 +45,22 @@ export class Placer {
     return this.proj.s > roof.s0 - 4 && this.proj.s < roof.s1 + 4 && Math.abs(this.proj.d) < roof.half + 4;
   }
 
-  /** 沿赛道 (s, d) 落位：地面高度和路面高度差不能超过 maxStep（否则是在边坡上） */
+  /**
+   * 沿赛道 (s, d) 落位：地面高度和行车面高度差不能超过 maxStep（否则是在边坡上）。
+   * 行车面默认用 heightAt（含飞坡）：飞坡顶起 3 m 的那一段，地面比行车面低太多，物件自然就不会摆上去。
+   * withRamp = false 时按基础路面算，只用来判断「旧规则下这里会不会摆东西」（见 lampSpots / palmSpots）。
+   */
   along(
     s: number,
     d: number,
     minClear: number,
     maxStep = 1.3,
+    withRamp = true,
   ): { x: number; y: number; z: number; yaw: number; tx: number; tz: number; rx: number; rz: number; roadY: number } | null {
     const f = this.track.frameAt(s, this.f);
     const x = f.x + f.rx * d;
     const z = f.z + f.rz * d;
-    const roadY = f.y;
+    const roadY = withRamp ? this.track.heightAt(s) : f.y;
     if (this.inTunnel(s, d)) return null;
     const y = this.ground(x, z, minClear);
     if (y === null || Math.abs(y - roadY) > maxStep) return null;
@@ -105,7 +110,7 @@ export function segments(track: Track, test: (curv: number) => boolean, minLen: 
 const inst = (x: number, y: number, z: number, yaw: number, s = 1, sy = s): THREE.Matrix4 => trs(x, y, z, yaw, s, sy, s);
 
 // ---------------------------------------------------------------- 棕榈树
-function palmGeometries(): { trunk: THREE.BufferGeometry; leaves: THREE.BufferGeometry } {
+export function palmGeometries(): { trunk: THREE.BufferGeometry; leaves: THREE.BufferGeometry } {
   const H = 8;
   const BEND = 1.3;
   const RINGS = 7;
@@ -175,12 +180,32 @@ function palmGeometries(): { trunk: THREE.BufferGeometry; leaves: THREE.BufferGe
   return { trunk, leaves };
 }
 
-export function buildPalms(p: Placer, kit: Kit, low: boolean): void {
+export interface PalmSpot {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  /** 整体缩放 */
+  sc: number;
+  /** 高度方向的额外缩放 */
+  sy: number;
+  /** 沿赛道的弧长（只对沿赛道种的那几棵有意义） */
+  s: number;
+  /** 叶子颜色的明暗系数（取随机数的顺序要和位置一致，后面摆的东西才不会被挤乱） */
+  tint: number;
+  warm: number;
+}
+
+/** 棕榈的位置：直道两侧、发卡弯内侧的小平台、海滩上零星几棵 */
+export function palmSpots(p: Placer, low: boolean): PalmSpot[] {
   const { rng, track } = p;
-  const list: { m: THREE.Matrix4; c: THREE.Color }[] = [];
-  const add = (x: number, y: number, z: number, s: number, yaw: number): void => {
+  const spots: PalmSpot[] = [];
+  // at 为 null 表示「旧规则下这里会种，但按行车面算太高」：随机数照样取，只是最后不种
+  const add = (at: { x: number; y: number; z: number } | null, sc: number, yaw: number, s: number): void => {
+    const sy = sc * (0.9 + rng.next() * 0.25);
     const tint = 0.85 + rng.next() * 0.35;
-    list.push({ m: inst(x, y - 0.2, z, yaw, s, s * (0.9 + rng.next() * 0.25)), c: new THREE.Color(tint, tint * (0.95 + rng.next() * 0.1), tint * 0.9) });
+    const warm = 0.95 + rng.next() * 0.1;
+    if (at) spots.push({ x: at.x, y: at.y, z: at.z, yaw, sc, sy, s, tint, warm });
   };
   const straights = segments(track, (c) => Math.abs(c) < 1 / 300, 50);
   const step = low ? 52 : 26;
@@ -190,8 +215,12 @@ export function buildPalms(p: Placer, kit: Kit, low: boolean): void {
         // 短直道只种一侧，免得和弯道里的东西挤在一起
         if (seg.len < 110 && side !== (Math.round(s / step) % 2 === 0 ? 1 : -1)) continue;
         const hw = track.halfWidthAt(s);
-        const at = p.along(s + rng.range(-4, 4), side * (hw + 3.9 + rng.range(0, 1.8)), 3.2);
-        if (at) add(at.x, at.y, at.z, rng.range(0.8, 1.25), rng.range(0, Math.PI * 2));
+        const sj = s + rng.range(-4, 4);
+        const d = side * (hw + 3.9 + rng.range(0, 1.8));
+        const sc = rng.range(0.8, 1.25);
+        const yaw = rng.range(0, Math.PI * 2);
+        // 和路灯同理：按基础路面也会种的位置照常取随机数，飞坡上被刷掉的树不取，后面的摆位才不变
+        if (p.along(sj, d, 3.2, 1.3, false)) add(p.along(sj, d, 3.2), sc, yaw, s);
       }
     }
   }
@@ -200,17 +229,25 @@ export function buildPalms(p: Placer, kit: Kit, low: boolean): void {
     const mid = (seg.s0 + seg.s1) / 2;
     for (let k = 0; k < (low ? 1 : 3); k++) {
       const s = mid + rng.range(-12, 12);
-      const at = p.along(s, -seg.sign * rng.range(11, 16), 4);
-      if (at) add(at.x, at.y, at.z, rng.range(0.9, 1.3), rng.range(0, Math.PI * 2));
+      const d = -seg.sign * rng.range(11, 16);
+      if (p.along(s, d, 4, 1.3, false)) add(p.along(s, d, 4), rng.range(0.9, 1.3), rng.range(0, Math.PI * 2), s);
     }
   }
-  // 海滩上零星几棵，朝阳一侧
+  // 海滩上零星几棵
   for (let k = 0; k < (low ? 14 : 34); k++) {
     const x = rng.range(-270, 170);
     const z = rng.range(318, 340);
     const y = p.ground(x, z, 4, 1.3);
-    if (y !== null) add(x, y, z, rng.range(0.75, 1.1), rng.range(0, Math.PI * 2));
+    if (y !== null) add({ x, y, z }, rng.range(0.75, 1.1), rng.range(0, Math.PI * 2), -1);
   }
+  return spots;
+}
+
+export function buildPalms(p: Placer, kit: Kit, low: boolean): void {
+  const list = palmSpots(p, low).map((t) => ({
+    m: inst(t.x, t.y - 0.2, t.z, t.yaw, t.sc, t.sy),
+    c: new THREE.Color(t.tint, t.tint * t.warm, t.tint * 0.9),
+  }));
   const g = palmGeometries();
   const trunkMat = kit.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
   const leafMat = kit.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }));
@@ -229,43 +266,65 @@ export function buildPalms(p: Placer, kit: Kit, low: boolean): void {
 }
 
 // ---------------------------------------------------------------- 路灯
-export function buildLamps(p: Placer, kit: Kit, low: boolean): void {
+/** 灯杆到路边的距离：灯臂长 1.9 m、灯头再探出 0.5 m（放大后最多 2.11 m），杆子离路边 3.2 m 时灯头尖还在半宽 + 1 m 以外 */
+const LAMP_OFFSET = 3.2;
+
+export interface LampSpot {
+  x: number;
+  y: number;
+  z: number;
+  /** 灯臂伸向路面 */
+  yaw: number;
+  sc: number;
+  s: number;
+  /** 灯杆在路的哪一侧（右为正） */
+  side: number;
+  hw: number;
+}
+
+/** 路灯的位置：直道上左右交错，发卡弯外侧各三盏。飞坡段因为高度校验自然被跳过。 */
+export function lampSpots(p: Placer, low: boolean): LampSpot[] {
   const { rng, track } = p;
-  const poles: THREE.Matrix4[] = [];
-  const heads: THREE.Matrix4[] = [];
-  const put = (s: number, side: number, off: number): void => {
+  const spots: LampSpot[] = [];
+  const put = (s: number, side: number): void => {
     const hw = track.halfWidthAt(s);
-    const at = p.along(s, side * (hw + off), 1.4, 1.0);
+    // 随机数只在「按基础路面、旧间距也会立灯」的位置取：飞坡上被刷掉的灯不取，
+    // 这样后面礁石、树、房子拿到的随机序列和改之前一样，摆位不变
+    const sc = p.along(s, side * (hw + 1.9), 1.4, 1.0, false) ? 0.95 + rng.next() * 0.12 : 1;
+    const at = p.along(s, side * (hw + LAMP_OFFSET), 1.4, 1.0);
     if (!at) return;
     // 灯臂伸向路面：本地 +x → -side × 右向
-    const yaw = Math.atan2(side * at.rz, -side * at.rx);
-    const sc = 0.95 + rng.next() * 0.12;
-    poles.push(inst(at.x, at.y - 0.1, at.z, yaw, sc));
-    heads.push(inst(at.x, at.y - 0.1, at.z, yaw, sc));
+    spots.push({ x: at.x, y: at.y, z: at.z, yaw: Math.atan2(side * at.rz, -side * at.rx), sc, s, side, hw });
   };
   const gap = low ? 64 : 32;
   for (const seg of segments(track, (c) => Math.abs(c) < 1 / 300, 50)) {
     const g = seg.len > 150 ? gap : gap * 1.5;
     for (let s = seg.s0 + 10; s < seg.s1 - 6; s += g) {
-      put(s, -1, 1.9);
-      put(s + g / 2, 1, 1.9);
+      put(s, -1);
+      put(s + g / 2, 1);
     }
   }
   // 发卡弯外侧各三盏，把弯道照出来
   for (const seg of segments(track, (c) => Math.abs(c) > 1 / 45, 40)) {
-    for (let k = 0; k < (low ? 1 : 3); k++) put(seg.s0 + ((k + 0.5) / 3) * seg.len, -seg.sign, 1.9);
+    for (let k = 0; k < (low ? 1 : 3); k++) put(seg.s0 + ((k + 0.5) / 3) * seg.len, -seg.sign);
   }
+  return spots;
+}
+
+export function buildLamps(p: Placer, kit: Kit, low: boolean): void {
+  const spots = lampSpots(p, low);
+  const mats = spots.map((l) => inst(l.x, l.y - 0.1, l.z, l.yaw, l.sc));
   const poleGeo = kit.own(new THREE.CylinderGeometry(0.07, 0.11, 7, 6).translate(0, 3.5, 0));
   const armGeo = kit.own(new THREE.BoxGeometry(1.9, 0.08, 0.08).translate(0.9, 6.95, 0));
   const poleMat = kit.own(new THREE.MeshStandardMaterial({ color: 0x2b3440, roughness: 0.5, metalness: 0.6 }));
-  const pole = new THREE.InstancedMesh(poleGeo, poleMat, poles.length);
-  const arm = new THREE.InstancedMesh(armGeo, poleMat, poles.length);
+  const pole = new THREE.InstancedMesh(poleGeo, poleMat, mats.length);
+  const arm = new THREE.InstancedMesh(armGeo, poleMat, mats.length);
   const headGeo = kit.own(new THREE.BoxGeometry(0.95, 0.12, 0.36).translate(1.5, 6.86, 0));
   const headMat = kit.own(new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.84, 0.56).multiplyScalar(2.6) }));
-  const head = new THREE.InstancedMesh(headGeo, headMat, heads.length);
-  setInstances(pole, poles.map((m) => ({ m })));
-  setInstances(arm, poles.map((m) => ({ m })));
-  setInstances(head, heads.map((m) => ({ m })));
+  const head = new THREE.InstancedMesh(headGeo, headMat, mats.length);
+  setInstances(pole, mats.map((m) => ({ m })));
+  setInstances(arm, mats.map((m) => ({ m })));
+  setInstances(head, mats.map((m) => ({ m })));
   for (const m of [pole, arm, head]) {
     kit.own(m);
     kit.add(m);
