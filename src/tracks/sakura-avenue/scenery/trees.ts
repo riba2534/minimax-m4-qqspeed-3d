@@ -16,7 +16,14 @@ interface TreeItem {
 export interface Trees {
   /** 路旁第一排樱花树的位置：落花往这些树下撒，灯笼往这些树上挂 */
   roadside: { x: number; z: number }[];
+  /** 每帧调用：保证场景里投影灯的阴影相机看得见投影体所在的那一层 */
+  sync(scene: THREE.Object3D): void;
+  /** 离开赛道时把阴影相机的图层还原 */
+  release(): void;
 }
+
+/** 投影体所在的图层：主相机看不到，只有阴影相机多开了这一层 */
+const SHADOW_LAYER = 1;
 
 const PINK_LOW = new THREE.Color('#ee8fb0');
 const PINK_TOP = new THREE.Color('#ffe9f0');
@@ -57,36 +64,38 @@ function blob(radius: number, detail: number, seed: number, squash: number, low:
   return g;
 }
 
-/** 普通樱花树：略斜的树干 + 几根斜枝 + 伞状花团。detail 2 是散种用的低面数版 */
-export function sakuraGeo(seed: number, detail: number): THREE.BufferGeometry {
+/** 一棵树的骨架：树干顶端、枝干两端、花团位置和朝向 */
+interface Skeleton {
+  top: THREE.Vector3;
+  limbs: [THREE.Vector3, THREE.Vector3][];
+  blobs: { x: number; y: number; z: number; r: number; rot: number }[];
+}
+
+/** 普通樱花树的骨架：略斜的树干 + 几根斜枝 + 伞状花团。fine = false 时少一根枝、少一团花 */
+function sakuraSkeleton(seed: number, fine: boolean): Skeleton {
   const r = rnd(seed);
-  const mb = new MeshBuilder();
   const top = new THREE.Vector3((r() - 0.5) * 0.7, 2.3 + r() * 0.7, (r() - 0.5) * 0.7);
-  mb.limb(new THREE.Vector3(0, -0.3, 0), top, 0.32, 0.2, BARK, 6);
-  const limbs = detail === 1 ? 4 : 3;
-  const blobs: number[][] = [];
-  for (let i = 0; i < limbs; i++) {
-    const az = (i / limbs) * Math.PI * 2 + r() * 0.8;
+  const limbs: Skeleton['limbs'] = [];
+  const blobs: Skeleton['blobs'] = [];
+  const n = fine ? 4 : 3;
+  for (let i = 0; i < n; i++) {
+    const az = (i / n) * Math.PI * 2 + r() * 0.8;
     const el = 0.5 + r() * 0.4;
     const len = 2.1 + r() * 1.1;
     const end = new THREE.Vector3(top.x + Math.cos(az) * Math.cos(el) * len, top.y + Math.sin(el) * len, top.z + Math.sin(az) * Math.cos(el) * len);
-    mb.limb(top, end, 0.15, 0.07, BARK);
-    blobs.push([end.x, end.y + 0.5, end.z, 1.55 + r() * 0.6]);
+    limbs.push([top, end]);
+    blobs.push({ x: end.x, y: end.y + 0.5, z: end.z, r: 1.55 + r() * 0.6, rot: 0 });
   }
-  blobs.push([top.x, top.y + 2.3, top.z, 1.95]);
-  if (detail === 1) blobs.push([top.x + (r() - 0.5) * 2, top.y + 1.3, top.z + (r() - 0.5) * 2, 1.5]);
-  blobs.forEach(([x, y, z, rad], k) => {
-    mb.add(blob(rad!, detail, seed * 7 + k, 0.78, PINK_LOW, PINK_TOP), undefined, [x!, y!, z!], [0, r() * 6, 0]);
-  });
-  return mb.build();
+  blobs.push({ x: top.x, y: top.y + 2.3, z: top.z, r: 1.95, rot: 0 });
+  if (fine) blobs.push({ x: top.x + (r() - 0.5) * 2, y: top.y + 1.3, z: top.z + (r() - 0.5) * 2, r: 1.5, rot: 0 });
+  for (const b of blobs) b.rot = r() * 6;
+  return { top, limbs, blobs };
 }
 
 /** 拱廊里的树：本地 +x 朝路中心，长枝探到路面上方，路面上空的花团底面不低于 5.2 m */
-function tunnelGeo(seed: number): THREE.BufferGeometry {
-  const r = rnd(seed);
-  const mb = new MeshBuilder();
+function tunnelSkeleton(seed: number): Skeleton {
   const top = new THREE.Vector3(1.1, 3.4, 0);
-  mb.limb(new THREE.Vector3(0, -0.3, 0), top, 0.42, 0.26, BARK, 6);
+  const limbs: Skeleton['limbs'] = [];
   let prev = top;
   for (const [x, y, z] of [
     [2.6, 5.6, 0.9],
@@ -95,24 +104,64 @@ function tunnelGeo(seed: number): THREE.BufferGeometry {
     [9.4, 9.0, -0.2],
   ] as const) {
     const p = new THREE.Vector3(x, y, z);
-    mb.limb(prev, p, 0.2, 0.11, BARK);
+    limbs.push([prev, p]);
     prev = p;
   }
-  const blobs: number[][] = [
-    [2.4, 6.1, 1.0, 2.0],
-    [4.6, 7.5, -0.9, 2.3],
-    [6.9, 8.7, 0.5, 2.4],
-    [9.4, 9.6, -0.3, 2.5],
-    [0.6, 7.4, 0.0, 2.3],
-    [-1.6, 6.0, 1.6, 2.0],
-    [-1.8, 5.8, -1.8, 2.1],
-    [0.2, 5.4, -2.6, 1.8],
-    [0.4, 5.6, 2.8, 1.9],
-  ];
-  blobs.forEach(([x, y, z, rad], k) => {
-    mb.add(blob(rad!, 1, seed * 5 + k, 0.78, PINK_LOW, PINK_TOP), undefined, [x!, y!, z!], [0, r() * 6, 0]);
+  const r = rnd(seed);
+  const blobs = (
+    [
+      [2.4, 6.1, 1.0, 2.0],
+      [4.6, 7.5, -0.9, 2.3],
+      [6.9, 8.7, 0.5, 2.4],
+      [9.4, 9.6, -0.3, 2.5],
+      [0.6, 7.4, 0.0, 2.3],
+      [-1.6, 6.0, 1.6, 2.0],
+      [-1.8, 5.8, -1.8, 2.1],
+      [0.2, 5.4, -2.6, 1.8],
+      [0.4, 5.6, 2.8, 1.9],
+    ] as const
+  ).map(([x, y, z, rad]) => ({ x, y, z, r: rad, rot: r() * 6 }));
+  return { top, limbs, blobs };
+}
+
+/**
+ * 按骨架搭一棵树。detail：1 近景、2 低面数。
+ * caster = true 时搭的是投影体：同一副骨架，花团换成二十面体并放大 12%（补回内接多面体缩掉的体积），
+ * 枝干只留三四根棱。树影的形状和范围和看得见的树一致，三角形只有三分之一。
+ */
+function treeGeo(
+  sk: Skeleton,
+  trunk: readonly [number, number],
+  limb: readonly [number, number],
+  blobSeed: number,
+  detail: number,
+  caster = false,
+): THREE.BufferGeometry {
+  const mb = new MeshBuilder();
+  mb.limb(new THREE.Vector3(0, -0.3, 0), sk.top, trunk[0], trunk[1], BARK, caster ? 4 : 6);
+  for (const [a, b] of sk.limbs) mb.limb(a, b, limb[0], limb[1], BARK, caster ? 3 : 5);
+  sk.blobs.forEach((b, k) => {
+    const g = blob(caster ? b.r * 1.12 : b.r, caster ? 0 : detail, blobSeed + k, 0.78, PINK_LOW, PINK_TOP);
+    mb.add(g, caster ? BARK : undefined, [b.x, b.y, b.z], [0, b.rot, 0]);
   });
   return mb.build();
+}
+
+/** 普通樱花树。detail 1：近景；detail 2：低面数（低画质和散种用） */
+export function sakuraGeo(seed: number, detail: number): THREE.BufferGeometry {
+  return treeGeo(sakuraSkeleton(seed, detail === 1), [0.32, 0.2], [0.15, 0.07], seed * 7, detail);
+}
+
+function tunnelGeo(seed: number, detail: number): THREE.BufferGeometry {
+  return treeGeo(tunnelSkeleton(seed), [0.42, 0.26], [0.2, 0.11], seed * 5, detail);
+}
+
+function sakuraCaster(seed: number): THREE.BufferGeometry {
+  return treeGeo(sakuraSkeleton(seed, true), [0.32, 0.2], [0.15, 0.07], seed * 7, 0, true);
+}
+
+function tunnelCaster(seed: number): THREE.BufferGeometry {
+  return treeGeo(tunnelSkeleton(seed), [0.42, 0.26], [0.2, 0.11], seed * 5, 0, true);
 }
 
 /** 阔叶树（樟树的样子），远景用 */
@@ -147,7 +196,8 @@ function pineGeo(): THREE.BufferGeometry {
 
 /**
  * 樱花树：路两旁各两排，拱廊里换成探到路面上方的大树，场内和远山再散种一批。
- * 近处的用圆润的花团并投射树影，远处的用低面数版、不投影。
+ * 近处的用圆润的花团；它们的树影由一份低面数的投影体来投：投影体只在阴影通道里画，
+ * 主通道完全不受影响。远处的用低面数版、不投影。
  */
 export function buildTrees(scene: THREE.Object3D, track: Track, index: TrackIndex, ground: Ground, kit: Kit, low: boolean): Trees {
   const R = rnd(4242);
@@ -227,7 +277,7 @@ export function buildTrees(scene: THREE.Object3D, track: Track, index: TrackInde
     (k < 0.58 ? scatSakura : k < 0.8 ? scatLeaf : scatPine).push(item);
   };
   const b = track.bounds;
-  const target = low ? 280 : 600;
+  const target = low ? 220 : 600;
   let count = 0;
   for (let i = 0; i < 16000 && count < target; i++) {
     const x = b.minX - 300 + R() * (b.maxX - b.minX + 600);
@@ -238,38 +288,77 @@ export function buildTrees(scene: THREE.Object3D, track: Track, index: TrackInde
   }
 
   const mat = kit.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }));
+  // 投影体不需要颜色和深度写入：万一被主相机画到（主相机也开了第 1 层）也不会留下任何像素
+  const casterMat = kit.own(new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
   const tints = [new THREE.Color(1, 1, 1), new THREE.Color(1, 0.91, 0.95), new THREE.Color(1, 0.83, 0.9), new THREE.Color(0.95, 0.93, 1), new THREE.Color(1, 0.96, 0.9)];
-  const setup = (mesh: THREE.InstancedMesh, list: readonly TreeItem[]): void => {
+  const setup = (tinted: boolean) => (mesh: THREE.InstancedMesh, list: readonly TreeItem[]): void => {
     list.forEach((t, i) => {
       tmpObj.position.set(t.x, t.y, t.z);
       tmpObj.rotation.set(0, t.rot, 0);
       tmpObj.scale.setScalar(t.scale);
       tmpObj.updateMatrix();
       mesh.setMatrixAt(i, tmpObj.matrix);
-      mesh.setColorAt(i, tints[t.tint]!);
+      if (tinted) mesh.setColorAt(i, tints[t.tint]!);
     });
   };
-  const addAll = (items: TreeItem[], geo: THREE.BufferGeometry, shadow: boolean, cellSize = 260): void => {
-    for (const m of instancedChunks(items, (t) => [t.x, t.z], cellSize, geo, mat, setup)) {
-      m.castShadow = shadow;
-      m.receiveShadow = shadow;
+  /** role：near 近景（接收树影）；none 不参与阴影；caster 只投影不显示 */
+  const addAll = (items: TreeItem[], geo: THREE.BufferGeometry, role: 'near' | 'none' | 'caster', cellSize = 260): void => {
+    const caster = role === 'caster';
+    for (const m of instancedChunks(items, (t) => [t.x, t.z], cellSize, geo, caster ? casterMat : mat, setup(!caster))) {
+      m.castShadow = caster;
+      m.receiveShadow = role === 'near';
+      if (caster) m.layers.set(SHADOW_LAYER);
       kit.own(m);
       kit.add(scene, m);
     }
   };
   const half = (list: TreeItem[]): [TreeItem[], TreeItem[]] => [list.filter((_, i) => i % 2 === 0), list.filter((_, i) => i % 2 === 1)];
   const [a1, a2] = half(rowA);
-  addAll(a1, kit.own(sakuraGeo(11, 1)), true);
-  addAll(a2, kit.own(sakuraGeo(29, 1)), true);
-  addAll(tunnel, kit.own(tunnelGeo(5)), true, 120);
   const [b1, b2] = half(rowB);
   const [s1, s2] = half(scatSakura);
-  addAll(b1, kit.own(sakuraGeo(53, 1)), false);
-  addAll(b2, kit.own(sakuraGeo(71, 1)), false);
-  addAll(s1, kit.own(sakuraGeo(83, 2)), false);
-  addAll(s2, kit.own(sakuraGeo(97, 2)), false);
-  addAll(scatLeaf, kit.own(broadleafGeo(3)), false);
-  addAll(scatPine, kit.own(pineGeo()), false);
+  if (low) {
+    // 低画质没有阴影，近景树全部换成低面数版
+    addAll(a1, kit.own(sakuraGeo(11, 2)), 'none');
+    addAll(a2, kit.own(sakuraGeo(29, 2)), 'none');
+    addAll(tunnel, kit.own(tunnelGeo(5, 2)), 'none', 120);
+    addAll(b1, kit.own(sakuraGeo(53, 2)), 'none');
+    addAll(b2, kit.own(sakuraGeo(71, 2)), 'none');
+  } else {
+    addAll(a1, kit.own(sakuraGeo(11, 1)), 'near');
+    addAll(a2, kit.own(sakuraGeo(29, 1)), 'near');
+    addAll(tunnel, kit.own(tunnelGeo(5, 1)), 'near', 120);
+    addAll(b1, kit.own(sakuraGeo(53, 1)), 'none');
+    addAll(b2, kit.own(sakuraGeo(71, 1)), 'none');
+    // 投影体分块更细：阴影相机只罩住焦点周围 180 m，细一点的分块被卷进来的树更少
+    addAll(a1, kit.own(sakuraCaster(11)), 'caster', 90);
+    addAll(a2, kit.own(sakuraCaster(29)), 'caster', 90);
+    addAll(tunnel, kit.own(tunnelCaster(5)), 'caster', 90);
+  }
+  addAll(s1, kit.own(sakuraGeo(83, 2)), 'none');
+  addAll(s2, kit.own(sakuraGeo(97, 2)), 'none');
+  addAll(scatLeaf, kit.own(broadleafGeo(3)), 'none');
+  addAll(scatPine, kit.own(pineGeo()), 'none');
 
-  return { roadside };
+  // 阴影通道按阴影相机自己的图层挑物体（主相机只开了第 0 层时是这样）：
+  // 给投影灯的阴影相机多开第 1 层，投影体才会被画进阴影贴图。
+  const linked = new Set<THREE.DirectionalLight>();
+  const sync = (root: THREE.Object3D): void => {
+    root.traverse((o) => {
+      const l = o as THREE.DirectionalLight;
+      if (l.isDirectionalLight && l.castShadow && (l.shadow.camera.layers.mask & (1 << SHADOW_LAYER)) === 0) {
+        l.shadow.camera.layers.enable(SHADOW_LAYER);
+        linked.add(l);
+      }
+    });
+  };
+  sync(scene);
+
+  return {
+    roadside,
+    sync,
+    release(): void {
+      for (const l of linked) l.shadow.camera.layers.disable(SHADOW_LAYER);
+      linked.clear();
+    },
+  };
 }
