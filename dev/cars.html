@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>车辆预览</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #000;
+        overflow: hidden;
+      }
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      #info {
+        position: fixed;
+        left: 8px;
+        top: 8px;
+        color: #fff;
+        font: 12px/1.5 ui-monospace, Menlo, monospace;
+        text-shadow: 0 0 3px #000;
+        white-space: pre;
+        pointer-events: none;
+        z-index: 2;
+      }
+      .tag {
+        position: fixed;
+        transform: translate(-50%, -100%);
+        color: #fff;
+        font: 600 14px/1.2 system-ui, sans-serif;
+        text-shadow: 0 0 4px #000;
+        pointer-events: none;
+        white-space: nowrap;
+      }
+      .tag small {
+        display: block;
+        font-weight: 400;
+        font-size: 11px;
+        opacity: 0.75;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <div id="labels"></div>
+    <div id="info"></div>
+    <script type="module" src="./cars.ts"></script>
+  </body>
+</html>
