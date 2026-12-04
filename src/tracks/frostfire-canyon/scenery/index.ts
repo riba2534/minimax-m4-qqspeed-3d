@@ -23,7 +23,7 @@ export function buildScenery(ctx: SceneryContext): SceneryHandle {
   const crystals = new InstSet();
   const tunnel = buildTunnel(track, rng, crystals, bag.own(makeTerrainMaterial(terrain.veinTex, true)), terrain.veinTex, bag);
   const props = buildProps(world, terrain.heightAt, rng, quality, crystals, bag);
-  const sky = buildSky(quality, bag, 25);
+  const sky = buildSky(quality, bag, 25, track);
 
   root.add(terrain.group, tunnel.group, props.group, sky.group);
   scene.add(root);

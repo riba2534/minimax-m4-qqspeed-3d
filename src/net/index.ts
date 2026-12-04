@@ -102,6 +102,26 @@ type Timer = ReturnType<typeof setTimeout>;
 
 const sessions = new WeakMap<NetClient, NetSession>();
 
+const CID_KEY = 'qqspeed-net-cid';
+let tabCid: string | null = null;
+
+/**
+ * 本标签页的身份密钥：32 位十六进制，存在 sessionStorage 里，刷新页面不变。
+ * 服务器用它算出公开 id（cid 本身不发给别的客户端），断线重连后还是同一个人。
+ */
+function cid(): string {
+  if (tabCid) return tabCid;
+  const fresh = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  try {
+    const saved = sessionStorage.getItem(CID_KEY);
+    tabCid = saved && /^[0-9a-f]{32}$/.test(saved) ? saved : fresh;
+    sessionStorage.setItem(CID_KEY, tabCid);
+  } catch {
+    tabCid = fresh; // 存不了（隐私模式等）就用内存里的
+  }
+  return tabCid;
+}
+
 /** 拿到客户端的扩展接口；不是 createNetClient 建的客户端返回 null */
 export function sessionOf(net: NetClient): NetSession | null {
   return sessions.get(net) ?? null;
@@ -312,7 +332,7 @@ export function createNetClient(handlers: NetHandlers): NetClient {
     retryTimer = 0;
     let ws: WebSocket;
     try {
-      ws = new WebSocket(`${ep.ws}${ep.ws.includes('?') ? '&' : '?'}room=${intent.id}`);
+      ws = new WebSocket(`${ep.ws}${ep.ws.includes('?') ? '&' : '?'}room=${intent.id}&cid=${cid()}`);
     } catch {
       handleDisconnect();
       return;
@@ -338,13 +358,15 @@ export function createNetClient(handlers: NetHandlers): NetClient {
       lastRecvAt = nowMs();
       handle(ev.data);
     };
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
       clearTimeout(openTimer);
       if (socket !== ws) return;
       socket = null;
       joinedSocket = null;
       stopHeartbeat();
-      handleDisconnect();
+      // 同一个身份在另一个页面连上了这个房间：这边别再抢回去
+      if (ev.code === 1000 && ev.reason === 'replaced') onReplaced();
+      else handleDisconnect();
     };
     ws.onerror = () => {
       // 浏览器只保证出错后会触发 close，统一在那里处理
@@ -368,6 +390,18 @@ export function createNetClient(handlers: NetHandlers): NetClient {
     if (wasInRoom) guard('onRoom', () => handlers.onRoom(null, []));
     // intent 留着：界面点「重试」时 connect() 会重新进这个房间
     setStatus('closed', '与联机服务器断开连接');
+  }
+
+  /** 同一身份在另一个标签页连上了这个房间：安静地退出房间，不重连 */
+  function onReplaced(): void {
+    const wasInRoom = room !== null;
+    intent = null;
+    room = null;
+    players = [];
+    lastStart = null;
+    if (wasInRoom) guard('onRoom', () => handlers.onRoom(null, []));
+    setStatus('open', '已连接');
+    pushNotice('error', '这个房间已经在另一个页面打开');
   }
 
   function handle(text: string): void {
@@ -399,6 +433,8 @@ export function createNetClient(handlers: NetHandlers): NetClient {
         players = Array.isArray(msg.players) ? msg.players.filter(isRoomPlayer) : [];
         joinedSocket = socket;
         retries = 0;
+        // 重连成功：状态从「正在重连」回到「已连接」
+        if (status === 'connecting') setStatus('open', '已连接');
         guard('onRoom', () => handlers.onRoom(room, players));
         emit();
         break;
@@ -508,9 +544,12 @@ export function createNetClient(handlers: NetHandlers): NetClient {
     void (async () => {
       try {
         const res = await fetch(`${ep.http}/rooms`, { cache: 'no-store', signal: AbortSignal.timeout(5000) });
-        if (!res.ok) throw new Error(String(res.status));
-        const body: unknown = await res.json();
-        rooms = Array.isArray(body) ? body.filter(isRoomInfo).map(toRoomInfo) : [];
+        // 被限流（刷得太勤）：保留上一次的列表
+        if (res.status !== 429) {
+          if (!res.ok) throw new Error(String(res.status));
+          const body: unknown = await res.json();
+          rooms = Array.isArray(body) ? body.filter(isRoomInfo).map(toRoomInfo) : [];
+        }
       } catch {
         rooms = [];
       }

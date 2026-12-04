@@ -9,8 +9,8 @@ import type { Bag } from './terrain';
 
 const K = 18;
 /** 拱的内轮廓：比路面宽出 4 m 多，追尾相机甩到外侧时也不会穿出洞壁 */
-const ARCH_EXTRA = 4.4;
-const ARCH_H = 8.8;
+export const ARCH_EXTRA = 4.4;
+export const ARCH_H = 8.8;
 const SINK = 2.6;
 
 function frame(): TrackFrame {
