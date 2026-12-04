@@ -153,8 +153,8 @@ function drawBanner(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   g.addColorStop(1, '#0b1b3a');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
-  // 两端方格旗
-  const n = 6;
+  // 两端方格旗：各 3 列，中间留给文字
+  const n = 3;
   const cs = h / 2;
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < 2; j++) {
@@ -164,7 +164,7 @@ function drawBanner(ctx: CanvasRenderingContext2D, w: number, h: number): void {
     }
   }
   ctx.fillStyle = '#ffd23f';
-  ctx.font = `italic 900 ${Math.round(h * 0.62)}px "Arial Black", "PingFang SC", "Microsoft YaHei", sans-serif`;
+  ctx.font = `italic 900 ${Math.round(h * 0.5)}px "Arial Black", "PingFang SC", "Microsoft YaHei", sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('START  ·  FINISH', w / 2, h / 2 + 2);
