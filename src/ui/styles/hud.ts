@@ -216,7 +216,8 @@ export const HUD_CSS = `
 .qq-float {
   position: absolute;
   left: 50%;
-  top: 33%;
+  /* --row：叠在还没消失的飘字下面时往下让出的距离（设计稿像素），由 JS 按上面几条的高度算 */
+  top: calc(33% + var(--row, 0) * var(--u));
   transform: translate(-50%, -50%);
   font-size: calc(var(--u) * 60);
   font-weight: 900;
@@ -307,7 +308,8 @@ export const HUD_CSS = `
 .qq-dial text { font-family: var(--num); font-weight: 700; }
 .qq-dseg { opacity: 0.17; }
 .qq-dseg.on { opacity: 1; }
-.qq-dial-tip { position: absolute; left: 50%; top: calc(var(--g) * 104); width: 0; height: 0; will-change: transform; }
+/* 默认指向 0 km/h：transform 只在时速变化时才由 JS 改写，没有这条的话第一场比赛发车前指针会停在表盘正中 */
+.qq-dial-tip { position: absolute; left: 50%; top: calc(var(--g) * 104); width: 0; height: 0; transform: rotate(-90deg); will-change: transform; }
 .qq-dial-tip::before { content: ''; position: absolute; left: calc(var(--g) * -5); top: calc(var(--g) * -107); border: calc(var(--g) * 5) solid transparent; border-top: calc(var(--g) * 9) solid #fff; border-bottom: 0; }
 .qq-speed { position: absolute; left: 0; right: 0; top: calc(var(--g) * 44); text-align: center; line-height: 1; }
 .qq-speed b { display: block; font-size: calc(var(--g) * 44); font-weight: 900; font-style: italic; letter-spacing: 0.01em; text-shadow: 0 calc(var(--g) * 2) 0 rgba(0, 0, 0, 0.6), 0 0 calc(var(--g) * 16) rgba(var(--cyan-rgb), 0.75); }
@@ -393,6 +395,31 @@ export const HUD_CSS = `
 .qq-hud.qq-touch.qq-item-mode .qq-gauge { left: 46%; }
 .qq-hud.qq-item-mode .qq-tbtn-nitro span { font-size: calc(var(--t) * 0.19); }
 
+/* ---------------------------------------------------------------- 观战 */
+.qq-spectate {
+  display: none;
+  position: relative;
+  isolation: isolate;
+  align-self: center;
+  align-items: center;
+  gap: 0.5em;
+  padding: calc(var(--u) * 6) calc(var(--u) * 18) calc(var(--u) * 6) calc(var(--u) * 12);
+  font-size: var(--fs-md);
+  font-weight: 800;
+  white-space: nowrap;
+  color: #ffe9a8;
+}
+.qq-spectate::before { content: ''; position: absolute; inset: 0; z-index: -1; transform: skewX(-12deg); background: linear-gradient(100deg, rgba(40, 26, 0, 0.88), rgba(86, 54, 0, 0.84)); border: 1px solid rgba(255, 194, 51, 0.7); box-shadow: 0 0 calc(var(--u) * 18) rgba(255, 194, 51, 0.35); }
+.qq-spectate .qq-ico { width: 1.3em; height: 1.3em; }
+.qq-spectate b { font-weight: 900; color: #fff; }
+.qq-hud.qq-spectating .qq-spectate { display: flex; }
+/* 本机没有参赛：时速表（含氮气）、状态标签、道具槽、触屏按键、名次都收起来，计时 / 圈数 / 小地图 / 名牌照常 */
+.qq-hud.qq-spectating .qq-rank,
+.qq-hud.qq-spectating .qq-gauge,
+.qq-hud.qq-spectating .qq-item,
+.qq-hud.qq-spectating .qq-pad,
+.qq-hud.qq-spectating .qq-reset-btn { display: none; }
+
 /* ---------------------------------------------------------------- 手机横屏 */
 .qq-compact .qq-hud:not(.qq-touch) { --g: calc(var(--u) * 1.05); }
 .qq-compact .qq-tl { left: calc(var(--u) * 16); top: calc(var(--u) * 12); gap: calc(var(--u) * 10); }
@@ -409,7 +436,7 @@ export const HUD_CSS = `
 .qq-compact .qq-toasts { left: calc(var(--u) * 16); top: calc(var(--u) * 226); }
 .qq-compact .qq-count { font-size: calc(var(--u) * 180); }
 .qq-compact .qq-count.qq-go { font-size: calc(var(--u) * 120); }
-.qq-compact .qq-float { font-size: calc(var(--u) * 50); top: 31%; }
+.qq-compact .qq-float { font-size: calc(var(--u) * 50); top: calc(31% + var(--row, 0) * var(--u)); }
 .qq-compact .qq-finish b { font-size: calc(var(--u) * 68); }
 .qq-compact .qq-item { left: calc(var(--u) * 18); bottom: calc(var(--u) * 16); }
 .qq-compact .qq-item-box { width: calc(var(--u) * 82); height: calc(var(--u) * 82); }

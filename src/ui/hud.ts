@@ -11,6 +11,13 @@ const DIAL_MAX = 320;
 const SEGMENTS = 30;
 const FLOATS = 4;
 const TOASTS = 3;
+/** 一条飘字从出现到消失的时长（毫秒） */
+const FLOAT_MS = 1150;
+/** 上下两条飘字之间留的空隙（设计稿像素） */
+const FLOAT_GAP = 10;
+/** 飘字占的高度（设计稿像素，line-height 为 1）。手机横屏下三种大小统一成 50 */
+const FLOAT_H: Record<FloatStyle['size'], number> = { '': 60, 'qq-sm': 40, 'qq-lg': 78 };
+const FLOAT_H_COMPACT = 50;
 
 const OUT = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const IN = 'cubic-bezier(0.42, 0, 1, 1)';
@@ -101,6 +108,8 @@ interface TagNode {
   y: number;
   vis: boolean;
   paint: string;
+  /** 最后一次在 view.tags 里出现是哪一帧；落后于当前帧的节点会被回收 */
+  seen: number;
 }
 
 /**
@@ -125,14 +134,17 @@ export class Hud {
   private tipDeg = -90;
   private gaugeQ = -1;
   private fpsAt = -Infinity;
+  private spectating = false;
+  private frame = 0;
 
   // 节点
-  private root: Record<'touch' | 'nitro' | 'boost' | 'stun' | 'wrong' | 'itemMode' | 'fog' | 'shock', Flag>;
+  private root: Record<'touch' | 'nitro' | 'boost' | 'stun' | 'wrong' | 'itemMode' | 'fog' | 'shock' | 'spectating', Flag>;
   private rankBox: HTMLElement;
   private rankNo: TextSlot;
   private rankTotal: TextSlot;
   private lapNo: TextSlot;
   private lapTotal: TextSlot;
+  private spectateName: TextSlot;
   private time: TextSlot;
   private lapTime: TextSlot;
   private best: TextSlot;
@@ -150,7 +162,10 @@ export class Hud {
   private count: HTMLElement;
   private floats: HTMLElement[] = [];
   private floatAnims: (Animation | null)[] = [];
-  private floatNext = 0;
+  /** 每个飘字位当前那条的高度、中心离基准线的距离（设计稿像素）和消失时刻（performance.now()） */
+  private floatH: number[] = new Array<number>(FLOATS).fill(0);
+  private floatRow: number[] = new Array<number>(FLOATS).fill(0);
+  private floatUntil: number[] = new Array<number>(FLOATS).fill(0);
   private banner: HTMLElement;
   private bannerTitle: TextSlot;
   private bannerDetail: TextSlot;
@@ -179,6 +194,9 @@ export class Hud {
     const lapBox = el('div', { class: 'qq-hud-box qq-lap' }, label('圈数'), el('div', { class: 'qq-lap-no' }, el('b', { class: 'qq-num' }), el('i', { class: 'qq-num' })));
     this.lapNo = new TextSlot(lapBox.querySelector('b')!);
     this.lapTotal = new TextSlot(lapBox.querySelector('i')!);
+    // 观战标记：只在联机观战时出现，名字是被跟的那辆车（排行榜第一名）
+    const spectate = el('div', { class: 'qq-spectate' }, el('span', { class: 'qq-ico', html: UI_ICONS.eye }), el('span', { text: '观战中 · 跟车：' }), el('b'));
+    this.spectateName = new TextSlot(spectate.querySelector('b')!);
 
     const timeBox = el('div', { class: 'qq-time qq-num' });
     const lapTimeBox = num('qq-lap-time');
@@ -254,7 +272,7 @@ export class Hud {
       this.flash,
       stars,
       this.tagLayer,
-      el('div', { class: 'qq-tl' }, this.rankBox, lapBox),
+      el('div', { class: 'qq-tl' }, this.rankBox, lapBox, spectate),
       this.map.el,
       el('div', { class: 'qq-timer' }, timeBox, el('div', { class: 'qq-times' }, el('span', {}, '本圈', lapTimeBox), el('span', {}, '最快', bestBox)), wrong),
       el(
@@ -279,6 +297,7 @@ export class Hud {
       itemMode: new Flag(this.el, 'qq-item-mode'),
       fog: new Flag(this.el, 'qq-fogged'),
       shock: new Flag(this.el, 'qq-shocked'),
+      spectating: new Flag(this.el, 'qq-spectating'),
     };
 
     // 右上角两个按钮：复位按住生效，暂停点一下
@@ -319,6 +338,7 @@ export class Hud {
       this.floatAnims[i] = null;
       this.floats[i]!.style.opacity = '0';
     }
+    this.floatUntil.fill(0);
     for (let i = 0; i < TOASTS; i++) {
       this.toastAnims[i]?.cancel();
       this.toastAnims[i] = null;
@@ -354,6 +374,15 @@ export class Hud {
     this.lastPhase = s.phase;
     if (!this.on) return;
 
+    // 观战：本机没有参赛。隐藏只属于玩家的部件，圈数改看被跟的那辆车（排行榜第一名）
+    if (s.spectating !== this.spectating) {
+      this.spectating = s.spectating;
+      if (s.spectating) this.touch.releaseAll();
+    }
+    this.root.spectating.set(s.spectating);
+    const lead = s.spectating ? s.standings[0] : undefined;
+    if (lead) this.spectateName.set(lead.name);
+
     // 名次 / 圈数
     if (s.rank !== this.lastRank) {
       const up = this.lastRank > 0 && s.rank < this.lastRank;
@@ -363,7 +392,7 @@ export class Hud {
     }
     this.rankNo.set(String(s.rank));
     this.rankTotal.set(`/${s.total}`);
-    this.lapNo.set(String(s.lap));
+    this.lapNo.set(String(lead ? lead.lap : s.lap));
     this.lapTotal.set(`/${s.totalLaps}`);
 
     // 计时
@@ -435,14 +464,16 @@ export class Hud {
 
     // 其它车头顶的名牌：用 transform 定位
     const layer = this.tagLayer;
+    const frame = ++this.frame;
     for (const t of v.tags) {
       let n = this.tags.get(t.id);
       if (!n) {
         const box = el('div', { class: 'qq-tag' }, el('b', { class: 'qq-num' }), el('i'), el('span'));
         layer.append(box);
-        n = { el: box, rank: new TextSlot(box.querySelector('b')!), name: new TextSlot(box.querySelector('span')!), x: -1, y: -1, vis: false, paint: '' };
+        n = { el: box, rank: new TextSlot(box.querySelector('b')!), name: new TextSlot(box.querySelector('span')!), x: -1, y: -1, vis: false, paint: '', seen: frame };
         this.tags.set(t.id, n);
       }
+      n.seen = frame;
       n.rank.set(String(t.rank));
       n.name.set(t.name);
       const car = v.cars.find((c) => c.id === t.id);
@@ -464,12 +495,19 @@ export class Hud {
         }
       }
     }
+    // 这一帧没再出现的车（联机时中途退出的玩家）：名牌不能留在原地
+    for (const [id, n] of this.tags) {
+      if (n.seen === frame) continue;
+      n.el.remove();
+      this.tags.delete(id);
+    }
 
-    // 触屏按键
-    if (v.touch !== this.touchOn) {
-      this.touchOn = v.touch;
-      this.root.touch.set(v.touch);
-      if (v.touch) this.touch.layout();
+    // 触屏按键（观战时没有可操作的东西）
+    const touch = v.touch && !s.spectating;
+    if (touch !== this.touchOn) {
+      this.touchOn = touch;
+      this.root.touch.set(touch);
+      if (touch) this.touch.layout();
     }
 
     // 帧率：最多每秒刷 4 次
@@ -561,25 +599,53 @@ export class Hud {
   }
 
   private float(style: FloatStyle): void {
-    const i = this.floatNext;
-    this.floatNext = (i + 1) % FLOATS;
+    const now = performance.now();
+    // 找一个空位；四个都在用就顶掉最早的那条
+    let i = 0;
+    let oldest = Infinity;
+    for (let k = 0; k < FLOATS; k++) {
+      const until = this.floatUntil[k]!;
+      if (until <= now) {
+        i = k;
+        break;
+      }
+      if (until < oldest) {
+        oldest = until;
+        i = k;
+      }
+    }
+    // 叠在还没消失的飘字下面：排在最下面那条的下沿之下，谁也不盖谁。
+    // 不能从基准线往下推算：上面那条自己可能已经是第二行（它出现时上面还有一条）
+    const compact = this.el.parentElement?.classList.contains('qq-compact') ?? false;
+    const height = (k: number): number => (compact ? FLOAT_H_COMPACT : this.floatH[k]!);
+    const h = compact ? FLOAT_H_COMPACT : FLOAT_H[style.size];
+    let bottom = -Infinity;
+    for (let k = 0; k < FLOATS; k++) {
+      if (k === i || this.floatUntil[k]! <= now) continue;
+      bottom = Math.max(bottom, this.floatRow[k]! + height(k) / 2);
+    }
+    const row = bottom === -Infinity ? 0 : bottom + FLOAT_GAP + h / 2;
+
     const node = this.floats[i]!;
     node.textContent = style.text;
     node.className = `qq-float ${style.size}`;
     node.style.setProperty('--fc', style.color);
     node.style.setProperty('--fg', style.glow);
+    node.style.setProperty('--row', row.toFixed(1));
     this.floatAnims[i]?.cancel();
-    // 之前还没散掉的飘字加速离场，免得叠在一起看不清
-    for (let k = 0; k < FLOATS; k++) if (k !== i) this.floatAnims[k]?.updatePlaybackRate(3);
+    this.floatH[i] = FLOAT_H[style.size];
+    this.floatRow[i] = row;
+    this.floatUntil[i] = now + FLOAT_MS;
     this.floatAnims[i] = animate(
       node,
       [
-        { opacity: 0, transform: 'translate(-50%,-50%) scale(1.9)', easing: OUT },
+        { opacity: 0, transform: 'translate(-50%,-50%) scale(1.35)', easing: OUT },
         { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.16 },
         { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.68, easing: IN },
-        { opacity: 0, transform: 'translate(-50%,-150%) scale(0.9)' },
+        // 离场只在自己那一行里上浮一点（不超过行间空隙），不串到上一行
+        { opacity: 0, transform: 'translate(-50%,-62%) scale(0.94)' },
       ],
-      1150,
+      FLOAT_MS,
     );
   }
 
