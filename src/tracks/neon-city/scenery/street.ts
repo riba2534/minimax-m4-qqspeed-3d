@@ -78,8 +78,12 @@ export interface HoloGateSpec {
   /** 路面高度与半宽 */
   roadY: number;
   hw: number;
-  /** 立柱中心的横向偏移（两侧各一根），内沿 = poleD - HOLO_POLE / 2 */
+  /** 立柱中心的横向偏移（两侧各一根）、截面边长、立柱底端高度 */
   poleD: number;
+  poleW: number;
+  poleBase: number;
+  /** 立柱上霓虹灯管的横向偏移 */
+  tubeD: number;
   panelW: number;
   panelH: number;
   /** 面板底边离路面的高度 */
@@ -89,14 +93,32 @@ export interface HoloGateSpec {
 /**
  * 每座全息门的尺寸。立柱和面板都按所在位置的路面半宽算：
  * 面板再宽，立柱也不会伸进护栏以内；面板底边不会低于 MIN_LIFT。
+ * 立柱一律从地面起。路面在高架上时，立柱贴着护栏正下方（桥板外沿以内）立在桥板底下。
  */
-export function holoGateSpecs(track: Track, sAt: (name: string, u: number) => number): HoloGateSpec[] {
+export function holoGateSpecs(track: Track, sAt: (name: string, u: number) => number, groundY: number): HoloGateSpec[] {
   const f = makeFrame();
   return HOLO_GATES.map(([name, u, panel, lift, pw]) => {
     track.frameAt(sAt(name, u), f);
-    const half = Math.max(f.hw + POLE_CLEAR + HOLO_POLE / 2, pw !== undefined ? pw / 2 + 0.5 : 0);
+    const elevated = f.y > 0.4;
+    // 高架上：立柱缩在护栏厚度里（比护栏每边窄 1 cm，避免和护栏立面共面闪烁），正好在桥板外沿正下方
+    const poleW = elevated ? POLE_CLEAR - 0.02 : HOLO_POLE;
+    const half = elevated ? f.hw + POLE_CLEAR / 2 : Math.max(f.hw + POLE_CLEAR + HOLO_POLE / 2, pw !== undefined ? pw / 2 + 0.5 : 0);
     const panelW = 2 * half - 1;
-    return { name, s: f.s, panel, roadY: f.y, hw: f.hw, poleD: half, panelW, panelH: panelW / 2, lift: Math.max(lift, MIN_LIFT) };
+    return {
+      name,
+      s: f.s,
+      panel,
+      roadY: f.y,
+      hw: f.hw,
+      poleD: half,
+      poleW,
+      poleBase: groundY,
+      // 灯管贴在立柱朝路面的一面：地面上在立柱内沿外侧，高架上内沿与护栏内侧面齐平
+      tubeD: elevated ? f.hw + 0.07 : half - (HOLO_POLE / 2 + 0.07),
+      panelW,
+      panelH: panelW / 2,
+      lift: Math.max(lift, MIN_LIFT),
+    };
   });
 }
 
@@ -331,16 +353,17 @@ export function buildStreet(o: StreetOpts): StreetHandle {
   });
 
   // ------------------------------------------------------------ 全息广告门
-  for (const g of holoGateSpecs(track, sAt)) {
+  for (const g of holoGateSpecs(track, sAt, o.groundY)) {
     track.frameAt(g.s, f);
     const yaw = Math.atan2(f.tx, f.tz);
     const y0 = g.roadY + g.lift;
+    const top = y0 + g.panelH + 0.6;
     for (const side of [-1, 1]) {
       const x = f.x + f.rx * side * g.poleD;
       const z = f.z + f.rz * side * g.poleD;
-      city.props.box(x, g.roadY, z, HOLO_POLE, g.lift + g.panelH + 0.6, HOLO_POLE, yaw);
-      const ix = x - f.rx * side * (HOLO_POLE / 2 + 0.07);
-      const iz = z - f.rz * side * (HOLO_POLE / 2 + 0.07);
+      city.props.box(x, g.poleBase, z, g.poleW, top - g.poleBase, g.poleW, yaw);
+      const ix = f.x + f.rx * side * g.tubeD;
+      const iz = f.z + f.rz * side * g.tubeD;
       city.neon.beam([ix, g.roadY + 1.3, iz], [ix, y0 + g.panelH, iz], 0.14, neon(side < 0 ? 0x22e6ff : 0xff2d95, 2.1));
     }
     city.holo.panel(f.x, y0, f.z, -f.tx, -f.tz, g.panelW, g.panelH, HOLO_UV[g.panel]!);
