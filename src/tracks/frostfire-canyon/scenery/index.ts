@@ -33,8 +33,10 @@ export function buildScenery(ctx: SceneryContext): SceneryHandle {
     update(dt: number, camera: THREE.Camera): void {
       time += dt;
       terrain.update(dt);
-      props.update(dt, time, particleScale(camera));
-      sky.update(dt, camera);
+      // 点精灵的像素换算系数每帧只算一次，蒸汽和天上的雪、极光共用
+      const scale = particleScale(camera);
+      props.update(dt, time, scale);
+      sky.update(dt, camera, scale);
     },
     dispose(): void {
       scene.remove(root);
