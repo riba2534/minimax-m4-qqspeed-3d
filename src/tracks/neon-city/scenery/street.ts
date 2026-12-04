@@ -51,15 +51,54 @@ const OVERPASSES: readonly (readonly [string, number])[] = [
   ['west2', 0.5],
 ];
 
-/** 全息广告门：[路段, 段内比例, 广告编号, 面板宽（米）, 面板下沿离路面高度] */
-const HOLO_GATES: readonly (readonly [string, number, number, number, number])[] = [
-  ['main', 0.16, 0, 26, 12],
-  ['west1', 0.33, 1, 9.6, 0],
-  ['over', 0.2, 2, 9.6, 0],
-  ['tunnelIn', 0.45, 3, 9.6, 0],
-  ['south2', 0.5, 1, 9.6, 0],
-  ['east1', 0.5, 0, 9.6, 0],
+/**
+ * 全息广告门：[路段, 段内比例, 广告编号, 面板下沿离路面的高度, 面板宽（可省略）]。
+ * 省略面板宽时，面板夹在两根立柱之间，立柱在护栏外侧。
+ */
+const HOLO_GATES: readonly (readonly [string, number, number, number, number?])[] = [
+  ['main', 0.16, 0, 12, 26],
+  ['west1', 0.33, 1, 6],
+  ['over', 0.2, 2, 6],
+  ['tunnelIn', 0.45, 3, 6],
+  ['south2', 0.5, 1, 6],
+  ['east1', 0.5, 0, 6],
 ];
+
+/** 立柱截面边长 */
+export const HOLO_POLE = 0.7;
+/** 立柱内沿离路面边缘的距离：紧贴护栏外侧，不进行车走廊 */
+const POLE_CLEAR = 0.6;
+/** 面板底边离路面至少这么高：追尾相机离路面 2.3–3 米，从面板下面过 */
+const MIN_LIFT = 6;
+
+export interface HoloGateSpec {
+  name: string;
+  s: number;
+  panel: number;
+  /** 路面高度与半宽 */
+  roadY: number;
+  hw: number;
+  /** 立柱中心的横向偏移（两侧各一根），内沿 = poleD - HOLO_POLE / 2 */
+  poleD: number;
+  panelW: number;
+  panelH: number;
+  /** 面板底边离路面的高度 */
+  lift: number;
+}
+
+/**
+ * 每座全息门的尺寸。立柱和面板都按所在位置的路面半宽算：
+ * 面板再宽，立柱也不会伸进护栏以内；面板底边不会低于 MIN_LIFT。
+ */
+export function holoGateSpecs(track: Track, sAt: (name: string, u: number) => number): HoloGateSpec[] {
+  const f = makeFrame();
+  return HOLO_GATES.map(([name, u, panel, lift, pw]) => {
+    track.frameAt(sAt(name, u), f);
+    const half = Math.max(f.hw + POLE_CLEAR + HOLO_POLE / 2, pw !== undefined ? pw / 2 + 0.5 : 0);
+    const panelW = 2 * half - 1;
+    return { name, s: f.s, panel, roadY: f.y, hw: f.hw, poleD: half, panelW, panelH: panelW / 2, lift: Math.max(lift, MIN_LIFT) };
+  });
+}
 
 export interface StreetOpts {
   track: Track;
@@ -291,21 +330,19 @@ export function buildStreet(o: StreetOpts): StreetHandle {
   });
 
   // ------------------------------------------------------------ 全息广告门
-  for (const [name, u, panel, pw, lift] of HOLO_GATES) {
-    track.frameAt(sAt(name, u), f);
+  for (const g of holoGateSpecs(track, sAt)) {
+    track.frameAt(g.s, f);
     const yaw = Math.atan2(f.tx, f.tz);
-    const half = pw / 2 + 0.5;
-    const ph = pw / 2;
-    const y0 = f.y + lift;
+    const y0 = g.roadY + g.lift;
     for (const side of [-1, 1]) {
-      const x = f.x + f.rx * side * half;
-      const z = f.z + f.rz * side * half;
-      city.props.box(x, f.y, z, 0.7, y0 + ph - f.y + 0.6, 0.7, yaw);
-      const ix = x - f.rx * side * 0.42;
-      const iz = z - f.rz * side * 0.42;
-      city.neon.beam([ix, f.y + 1.3, iz], [ix, y0 + ph, iz], 0.14, neon(side < 0 ? 0x22e6ff : 0xff2d95, 2.1));
+      const x = f.x + f.rx * side * g.poleD;
+      const z = f.z + f.rz * side * g.poleD;
+      city.props.box(x, g.roadY, z, HOLO_POLE, g.lift + g.panelH + 0.6, HOLO_POLE, yaw);
+      const ix = x - f.rx * side * (HOLO_POLE / 2 + 0.07);
+      const iz = z - f.rz * side * (HOLO_POLE / 2 + 0.07);
+      city.neon.beam([ix, g.roadY + 1.3, iz], [ix, y0 + g.panelH, iz], 0.14, neon(side < 0 ? 0x22e6ff : 0xff2d95, 2.1));
     }
-    city.holo.panel(f.x, y0, f.z, -f.tx, -f.tz, pw, ph, HOLO_UV[panel]!);
+    city.holo.panel(f.x, y0, f.z, -f.tx, -f.tz, g.panelW, g.panelH, HOLO_UV[g.panel]!);
   }
 
   // ------------------------------------------------------------ 售货机
