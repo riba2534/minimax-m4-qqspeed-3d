@@ -25,7 +25,7 @@ const AI_COUNT = 5;
 /** 联机：收到开赛报文时比赛已经进行了这么多秒以上，就不再从发车格起步，改成观战 */
 const SPECTATE_AFTER_S = 4;
 /** 帧率低于 LOW_FPS 持续 LOW_FPS_SECONDS 秒，自动降一档画质 */
-const LOW_FPS = 30;
+const LOW_FPS = 24;
 const LOW_FPS_SECONDS = 4;
 
 /** 等下一帧画面（标签页在后台时 rAF 不触发，最多等 100 毫秒） */
