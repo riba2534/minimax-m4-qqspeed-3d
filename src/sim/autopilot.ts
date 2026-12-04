@@ -19,6 +19,8 @@ export class AutoPilot {
   lane: number;
   /** 巡航倍率，完赛后调低 */
   cruise = 1;
+  /** 直道极速倍率：水平越低，AI 的直道极速也略低，难度差别才明显 */
+  topScale = 1;
 
   private wob: number;
   private dOff = 0;
@@ -69,7 +71,7 @@ export class AutoPilot {
     const idx = Math.floor(mod(st.s, L) / track.ds) % n;
 
     // 目标速度：弯道剖面 × 水平，再受极速和状态限制
-    let top = spec.topSpeed;
+    let top = spec.topSpeed * this.topScale;
     if (st.shock > 0) top *= PHYS.SHOCK_FACTOR;
     let push = 0;
     if (this.nitroLeft > 0) {
@@ -202,6 +204,7 @@ export class AIVehicle implements Racer {
   ) {
     const lane = ((seed % 7) / 6 - 0.5) * 2.4;
     this.auto = new AutoPilot(skill, lane, seed * 0.37);
+    this.auto.topScale = Math.min(1, 0.5 + skill * 0.5);
   }
 
   step(dt: number, race: RaceContext): void {

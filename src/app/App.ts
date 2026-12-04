@@ -16,7 +16,8 @@ import { RaceView } from './RaceView';
 import { loadSelections, loadSettings, saveSelections, saveSettings } from './settings';
 
 const AI_NAMES = ['弯道快手', '氮气富翁', '漂移学徒', '直线王者', '贴墙大师', '深夜车手', '追光者', '不进则退', '一路超车', '弯道诗人'];
-const SKILL: Record<Difficulty, number> = { easy: 0.8, normal: 0.86, hard: 0.92, master: 0.98 };
+// AI 水平：弯道速度 = 剖面速度 × 水平；直道极速另外按 autopilot 里的 topScale 略降
+const SKILL: Record<Difficulty, number> = { easy: 0.74, normal: 0.82, hard: 0.9, master: 0.98 };
 const RACE_MUSIC: MusicId[] = ['race1', 'race2', 'race3'];
 const AI_COUNT = 5;
 
