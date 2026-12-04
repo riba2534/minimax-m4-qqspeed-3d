@@ -82,6 +82,8 @@ export class City {
   readonly tallTops: V3[] = [];
   /** 沿街招牌投在路面上的光斑 */
   readonly glows: GlowSpot[] = [];
+  /** 每座门楼的建成情况：塔楼数、连廊有没有生成 */
+  readonly gateLog: { s: number; towers: number; bridge: boolean }[] = [];
   beaconMat!: THREE.MeshBasicMaterial;
   count = 0;
 
@@ -102,7 +104,7 @@ export class City {
       ['main', 0.62, 66],
       ['west1', 0.86, 58],
       ['south4', 0.5, 52],
-      ['final', 0.55, 70],
+      ['final', 0.3, 70],
     ] as const) {
       this.gate(sAt(name, u), h);
     }
@@ -264,6 +266,7 @@ export class City {
     track.frameAt(s, f);
     const off = f.hw + 6 + 10;
     const style = rng.pick([0, 2]);
+    let towers = 0;
     for (const side of [-1, 1]) {
       const x = f.x + f.rx * side * off;
       const z = f.z + f.rz * side * off;
@@ -271,19 +274,25 @@ export class City {
       const b: Building = { x, z, w: 24, d: 20, yaw, h, style, street: false, tier: false, stamp: 0 };
       if (!this.field.rectClear(x, z, 24, 20, yaw, 4.3) || !this.lots.tryAdd(b, 2)) continue;
       this.add(b, 0);
+      towers++;
     }
+    const bridge = towers === 2;
+    this.gateLog.push({ s, towers, bridge });
+    // 塔楼会被离赛道太近的规则跳过：两侧都建成才有连廊，否则会留下一段没有支撑的悬空桥
+    if (!bridge) return;
     // 连廊
     const yaw = Math.atan2(f.tx, f.tz);
     const span = 2 * (f.hw + 6) + 1;
     const y = f.y + 21;
     this.walls[style]!.box(f.x, y, f.z, span, 4.4, 5, yaw, { side: (fw, fh) => this.uv(fw, fh), colors: this.faceColors(yaw, [1, 1, 1]), shade: 1 });
     this.props.box(f.x, y - 0.3, f.z, span, 0.3, 5.4, yaw);
+    // 灯管贴着连廊底板的前后两条底边：沿前进方向前后偏移，端头插进塔楼里
     for (const [k, hex] of [
       [-1, 0x22e6ff],
       [1, 0xff2d95],
     ] as const) {
-      const ox = f.rx * k * 2.75;
-      const oz = f.rz * k * 2.75;
+      const ox = f.tx * k * 2.75;
+      const oz = f.tz * k * 2.75;
       this.neon.beam([f.x + ox - f.rx * span * 0.5, y - 0.4, f.z + oz - f.rz * span * 0.5], [f.x + ox + f.rx * span * 0.5, y - 0.4, f.z + oz + f.rz * span * 0.5], 0.3, neon(hex, 2.1));
     }
   }
