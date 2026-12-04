@@ -105,6 +105,8 @@ export class Flames {
   dispose(): void {
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
+    // InstancedMesh 自己还挂着实例矩阵 / 实例颜色的显存，不释放会每场比赛漏一份
+    this.mesh.dispose();
     this.mesh.removeFromParent();
   }
 }
