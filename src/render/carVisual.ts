@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import type { CarModel } from '../cars/types';
 import { angleDiff, damp, lerp, lerpAngle } from '../core/math';
 import type { Track } from '../sim/track';

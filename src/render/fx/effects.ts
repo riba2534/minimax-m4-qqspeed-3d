@@ -665,8 +665,7 @@ export class EffectsImpl implements Effects {
         break;
       }
       case 'itemPickup': {
-        const st = this.stateOf(ev.racer, racers);
-        if (st) this.fxItemPickup(st, ev.box, ev.item);
+        this.fxItemPickup(ev.box, ev.item);
         break;
       }
       case 'itemUse': {
@@ -933,7 +932,7 @@ export class EffectsImpl implements Effects {
     }
   }
 
-  private fxItemPickup(st: VehicleState, box: number, item: ItemId): void {
+  private fxItemPickup(box: number, item: ItemId): void {
     if (!this.props.boxPos(box, this.v3)) return;
     const x = this.v3.x;
     const y = this.v3.y;
