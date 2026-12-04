@@ -59,6 +59,8 @@ export interface UIActions {
   restart(): void;
   /** 退出比赛回主菜单 */
   quit(): void;
+  /** 从联机大厅返回主菜单：先退出房间，再回菜单 */
+  leaveLobby(): void;
   applySettings(s: Settings): void;
   /** 触屏按键按下 / 抬起 */
   virtualKey(key: VirtualKey, down: boolean): void;
@@ -109,6 +111,8 @@ export interface UI {
   show(screen: ScreenName, data?: unknown): void;
   /** 加载进度 0..1 */
   progress(ratio: number, label?: string): void;
+  /** 屏幕顶部的一条提示（掉线、画质自动调整等），几秒后自动消失 */
+  notice(text: string, kind?: 'info' | 'error'): void;
   /** 比赛 HUD，每帧调用。只在数值变化时改 DOM */
   hud(snapshot: HudSnapshot, view: HudView): void;
   /** 比赛事件：倒计时、飘字、道具提示等 */
