@@ -309,6 +309,8 @@ export class App {
   private toMenu(): void {
     this.net.leaveRoom();
     this.disposeView();
+    // 菜单状态下主循环不渲染，把画布上残留的最后一帧清掉
+    this.gfx.renderer.clear();
     this.state = 'menu';
     this.audio.setPaused(false);
     this.ui.show('menu');
