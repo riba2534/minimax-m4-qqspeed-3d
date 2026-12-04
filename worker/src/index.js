@@ -184,7 +184,8 @@ export default {
 
     if (url.pathname === '/rooms') {
       if (request.method !== 'GET') return json({ error: 'method not allowed' }, 405, echo);
-      if (!ipBuckets.take(`r:${ip}`, now, 5, 1)) return json({ error: 'too many requests' }, 429, echo);
+      // 同一个 IP 下开好几个标签页一起刷列表（每个标签页最多每 2 秒一次）不该被限流
+      if (!ipBuckets.take(`r:${ip}`, now, 10, 3)) return json({ error: 'too many requests' }, 429, echo);
       const res = await env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/rooms');
       return new Response(res.body, {
         status: res.status,
