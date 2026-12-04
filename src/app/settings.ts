@@ -1,4 +1,4 @@
-import type { Difficulty, GameMode } from '../sim/types';
+import type { Difficulty, GameMode, Quality } from '../sim/types';
 import type { Settings, UISelections } from '../ui/types';
 
 const KEY = 'qqspeed3d.settings.v1';
@@ -47,8 +47,27 @@ function writeJson(key: string, value: unknown): void {
   }
 }
 
+/** 没有存档时按设备给默认画质：触屏设备、内存或核心数很少的机器从低画质起步 */
+function guessQuality(): Quality {
+  try {
+    const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    const mem = (navigator as { deviceMemory?: number }).deviceMemory;
+    const cores = navigator.hardwareConcurrency;
+    if (coarse || (mem !== undefined && mem <= 4) || (cores !== undefined && cores <= 4)) return 'low';
+  } catch {
+    // 读不到设备信息就按默认
+  }
+  return DEFAULT_SETTINGS.quality;
+}
+
 export function loadSettings(): Settings {
-  const s = readJson(KEY, DEFAULT_SETTINGS);
+  let stored = false;
+  try {
+    stored = localStorage.getItem(KEY) !== null;
+  } catch {
+    // 读不到就当没有存档
+  }
+  const s = readJson(KEY, { ...DEFAULT_SETTINGS, quality: stored ? DEFAULT_SETTINGS.quality : guessQuality() });
   if (!['low', 'medium', 'high'].includes(s.quality)) s.quality = DEFAULT_SETTINGS.quality;
   return s;
 }

@@ -54,6 +54,8 @@ export const PHYS = {
   // 碰撞
   CAR_HALF_WIDTH: 1.05,
   CAR_RADIUS: 1.3,
+  /** 单次车车碰撞给每辆车的速度变化上限（米/秒）。联机时远端车的速度是对方报的，不能让别人一下把本机车弹飞 */
+  COLLISION_MAX_DV: 25,
   WALL_RESTITUTION: 0.25,
   WALL_HIT_MIN: 2.5, // 超过这个法向速度才算撞墙
   WALL_BOOST_MAX: 12, // 低于这个法向速度的擦墙可以接撞墙喷

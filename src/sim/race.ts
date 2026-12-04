@@ -61,6 +61,8 @@ export class Race implements RaceContext {
   /** 排名用的排序缓冲，避免每步都新建数组 */
   private order: Racer[] = [];
   private stepCount = 0;
+  /** 出发时比赛时钟的起点：联机迟到出发时用来对齐服务器的开赛时刻 */
+  private startOffset = 0;
   /** 有车完赛或退赛：下一步立刻重算排名 */
   private standingsDirty = true;
   private prevPlayerRank = 0;
@@ -132,6 +134,16 @@ export class Race implements RaceContext {
     this.emit({ type: 'countdown', n: 3 });
   }
 
+  /**
+   * 联机：按服务器的开赛时刻对齐倒计时和比赛时钟。remaining 是距开赛还有多少秒，已经过了就是负数。
+   * 标签页在后台时本地时钟会停，回来后倒计时直接跳到剩下的时间。
+   */
+  syncStart(remaining: number): void {
+    if (this.phase !== 'countdown' || remaining >= this.countdown) return;
+    this.countdown = Math.max(remaining, 0.05);
+    this.startOffset = Math.max(0, 0.05 - remaining);
+  }
+
   step(dt: number): void {
     this.clock += dt;
     this.stepCount++;
@@ -140,7 +152,7 @@ export class Race implements RaceContext {
       if (this.countdown <= 1e-6) {
         this.countdown = 0;
         this.phase = 'racing';
-        this.time = 0;
+        this.time = this.startOffset;
         this.emit({ type: 'go' });
         this.player?.onGo(this);
       } else {
@@ -214,8 +226,10 @@ export class Race implements RaceContext {
         const rel = (bs.vx - as.vx) * nx + (bs.vz - as.vz) * nz;
         if (rel < 0) {
           const imp = (-(1 + 0.3) * rel) / (1 / ma + 1 / mb);
-          a.displace(0, 0, (-imp / ma) * nx, (-imp / ma) * nz);
-          b.displace(0, 0, (imp / mb) * nx, (imp / mb) * nz);
+          const dva = Math.min(imp / ma, PHYS.COLLISION_MAX_DV);
+          const dvb = Math.min(imp / mb, PHYS.COLLISION_MAX_DV);
+          a.displace(0, 0, -dva * nx, -dva * nz);
+          b.displace(0, 0, dvb * nx, dvb * nz);
         }
       }
     }
