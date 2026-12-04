@@ -16,9 +16,9 @@ import {
 } from '../src/audio/analysis';
 import { createBus, type Bus, type Volumes } from '../src/audio/bus';
 import { DriftVoice, EngineVoice, firingHz, NitroVoice } from '../src/audio/engine';
-import { getSong, MusicPlayer, type CompiledSong } from '../src/audio/music';
+import { compileSong, EV, getSong, MusicPlayer, type CompiledSong } from '../src/audio/music';
 import { playSfx, SFX_NAMES, sfxSeconds } from '../src/audio/sfx';
-import { MUSIC_IDS } from '../src/audio/songs';
+import { MUSIC_IDS, SONGS, type SongDef } from '../src/audio/songs';
 import type { EngineParams, MusicId, SfxName } from '../src/audio/types';
 
 const SR = 44100;
@@ -422,6 +422,22 @@ export function residual(x: AudioBuffer, y: AudioBuffer, z: AudioBuffer, from: n
   return m;
 }
 
+/** 整首歌里贝斯没有在响的步位数（既没有起音，也没被前面的音延长） */
+function bassGaps(song: CompiledSong): number {
+  let gaps = 0;
+  for (let bar = 0; bar < song.steps / 16; bar++) {
+    const sounding = new Array<boolean>(16).fill(false);
+    for (let i = 0; i < 16; i++) {
+      for (const e of song.events[bar * 16 + i]!) {
+        if (e.k !== EV.BASS) continue;
+        for (let j = i; j < Math.min(16, i + Math.ceil(e.len)); j++) sounding[j] = true;
+      }
+    }
+    gaps += sounding.filter((on) => !on).length;
+  }
+  return gaps;
+}
+
 async function renderSongChecks(id: MusicId, limitBars: number): Promise<{ items: Item[]; checks: Check[] }> {
   const song = getSong(id);
   const totalBars = song.def.chords.length;
@@ -456,6 +472,12 @@ async function renderSongChecks(id: MusicId, limitBars: number): Promise<{ items
   const after = stats(full, T, T + 0.05).rms;
   const firstAfter = stats(full, T0, T0 + 0.05).rms;
   const res = residual(x, y, z, T - 0.05, T + 0.05);
+  const gaps = bassGaps(song);
+  out.push({
+    name: `${id}：贝斯在每小节 16 个步位上都有音`,
+    pass: gaps === 0,
+    detail: `全曲 ${totalBars} 小节共 ${totalBars * 16} 个步位，空缺 ${gaps} 个`,
+  });
   const ratio = Math.max(before, after) / Math.max(1e-6, Math.min(before, after));
   out.push({
     name: `${id}：有声、不削波`,
@@ -511,6 +533,31 @@ function robustChecks(): void {
     w.AudioContext = saved[0];
     w.webkitAudioContext = saved[1];
   }
+
+  // 模板长度断言：故意把各条模板写短 / 写长，编译必须报错
+  const broken: Array<[string, Partial<SongDef['sections'][number]>]> = [
+    ['底鼓', { kick: 'x...x...x...x..' }],
+    ['小军鼓', { snare: '....x.......x..' }],
+    ['拍手', { clap: '....x.......x..' }],
+    ['踩镲', { hat: 'xoxoxoxoxoxoxox' }],
+    ['开镲', { open: '..x...x...x...x' }],
+    ['贝斯', { bass: 'r.rr.orr.rr.or.' }],
+    ['和弦', { stab: '..x...x...x...x' }],
+  ];
+  const caught = broken.filter(([, patch]) => {
+    const bad: SongDef = { ...SONGS.race2, sections: [{ ...SONGS.race2.sections[0]!, ...patch }] };
+    try {
+      compileSong(bad);
+      return false;
+    } catch {
+      return true;
+    }
+  });
+  check(
+    '节奏模板不是 16 个字符时编译直接报错',
+    caught.length === broken.length,
+    `底鼓 / 小军鼓 / 拍手 / 踩镲 / 开镲 / 贝斯 / 和弦共 ${broken.length} 条，${caught.length} 条被拦下`,
+  );
 
   try {
     const a = createAudio();
