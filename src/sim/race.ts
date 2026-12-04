@@ -280,6 +280,8 @@ export class Race implements RaceContext {
       item: p?.item ?? null,
       shield: (st?.shield ?? 0) > 0,
       stunned: (st?.stun ?? 0) > 0,
+      fogged: (st?.fog ?? 0) > 0,
+      shocked: (st?.shock ?? 0) > 0,
       standings: this.standings,
     };
   }

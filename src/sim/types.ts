@@ -232,6 +232,10 @@ export interface HudSnapshot {
   item: ItemId | null;
   shield: boolean;
   stunned: boolean;
+  /** 被迷雾笼罩（道具） */
+  fogged: boolean;
+  /** 被闪电减速（道具） */
+  shocked: boolean;
   standings: Standing[];
 }
 
