@@ -1,0 +1,17 @@
+name = "minimaxm4-qqspeed-ws"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# 一个实例 = 一个房间
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "RoomDO"
+
+# 单例：房间目录（SQLite）
+[[durable_objects.bindings]]
+name = "LOBBY"
+class_name = "LobbyDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomDO", "LobbyDO"]

@@ -3,7 +3,8 @@ import { App } from './app/App';
 const root = document.getElementById('app');
 if (root) {
   try {
-    new App(root);
+    const app = new App(root);
+    if (import.meta.env.DEV) (window as unknown as { __app: App }).__app = app;
     // 开发工具（scripts/shot.mjs）据此判断页面已就绪
     (window as unknown as { __ready: boolean }).__ready = true;
   } catch (err) {

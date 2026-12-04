@@ -43,7 +43,7 @@ export interface UISelections {
   laps: number;
 }
 
-export type VirtualKey = 'left' | 'right' | 'throttle' | 'brake' | 'drift' | 'nitro' | 'item' | 'reset';
+export type VirtualKey = 'left' | 'right' | 'throttle' | 'brake' | 'drift' | 'nitro' | 'item' | 'reset' | 'boost';
 
 export type ScreenName = 'loading' | 'menu' | 'garage' | 'lobby' | 'race' | 'pause' | 'results' | 'error';
 
@@ -69,6 +69,8 @@ export interface UIActions {
 }
 
 export interface UIContext {
+  /** 联机功能是否可用。纯标记，不发请求；可用时界面的联机入口才显示 */
+  online: boolean;
   tracks: TrackInfo[];
   cars: CarSpec[];
   /** 当前选择。界面修改选择时直接改这个对象的字段 */
@@ -81,6 +83,8 @@ export interface UIContext {
 
 /** HUD 每帧除了比赛快照之外还要的数据 */
 export interface HudView {
+  /** 本场比赛的模式。道具槽、道具键只在 item 模式显示 */
+  mode: GameMode;
   minimap: number[];
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   cars: { id: number; x: number; z: number; isPlayer: boolean; paint: string }[];

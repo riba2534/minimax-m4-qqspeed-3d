@@ -31,6 +31,9 @@ export class Input {
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
     window.addEventListener('pointerdown', this.onPointer);
+    // 触屏上 pointerdown 不算用户手势，抬起才算；音频要靠这个解锁
+    window.addEventListener('pointerup', this.onPointer);
+    window.addEventListener('touchend', this.onPointer);
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
@@ -79,6 +82,7 @@ export class Input {
     inp.nitro = k('ControlLeft', 'ControlRight', 'KeyN') || (mode === 'speed' && space) || v.has('nitro');
     inp.item = (mode === 'item' && space) || v.has('item');
     inp.reset = k('KeyR') || v.has('reset');
+    inp.boost = v.has('boost');
 
     // 手柄：左摇杆转向，A / RT 油门，B / LT 刹车，RB / X 漂移，LB / Y 氮气，十字键上 道具，Start 暂停
     const pads = typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : [];
@@ -108,5 +112,7 @@ export class Input {
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
     window.removeEventListener('pointerdown', this.onPointer);
+    window.removeEventListener('pointerup', this.onPointer);
+    window.removeEventListener('touchend', this.onPointer);
   }
 }

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { GameAudio } from '../audio';
 import { buildCarModel } from '../cars';
-import { clamp } from '../core/math';
+import { angleDiff, clamp } from '../core/math';
 import { Rng, hashString } from '../core/rng';
+import type { NetClient, NetEvent, NetPose } from '../net/types';
 import { CarVisual } from '../render/carVisual';
 import { ChaseCamera } from '../render/chaseCamera';
 import { createEffects, type Effects } from '../render/effects';
@@ -12,7 +13,7 @@ import { buildTrackVisual, type TrackVisual } from '../render/trackMesh';
 import { PHYS } from '../sim/physics';
 import { Race, type RaceConfig } from '../sim/race';
 import type { Track } from '../sim/track';
-import { emptyInput, type InputState, type RaceEvent } from '../sim/types';
+import { emptyInput, type BoostKind, type InputState, type RaceEvent, type VehicleState } from '../sim/types';
 import type { SceneryHandle, TrackDef } from '../tracks/types';
 import type { HudView } from '../ui/types';
 
@@ -41,10 +42,17 @@ export class RaceView {
   private env: Environment;
   private trackVisual: TrackVisual;
   private scenery: SceneryHandle | void;
+  /** 发车前等多少秒再开始倒计时。联机时按服务器的开赛时刻对齐 */
+  gridDelay = 1.2;
+
   private acc = 0;
-  private gridTimer = 1.2;
   private focus = new THREE.Vector3();
   private v3 = new THREE.Vector3();
+  private net: NetClient | null = null;
+  /** 赛车 id → 联机玩家 id */
+  private netIds = new Map<number, string>();
+  private poseTimer = 0;
+  private proj = { idx: -1, s: 0, d: 0 };
 
   constructor(
     private gfx: Gfx,
@@ -85,6 +93,109 @@ export class RaceView {
     this.effects.syncItems(this.race.items);
   }
 
+  /** 这场比赛是不是联机 */
+  get online(): boolean {
+    return this.net !== null;
+  }
+
+  /** 联机：把客户端和「赛车 → 玩家」的对应关系交给比赛视图 */
+  setNet(net: NetClient | null, ids: Map<number, string>): void {
+    this.net = net;
+    this.netIds = ids;
+  }
+
+  /** 目前比赛里的联机玩家 id */
+  netPlayerIds(): string[] {
+    return [...this.netIds.values()];
+  }
+
+  /** 收到别的玩家的位姿，写进对应远端车的状态 */
+  applyNetPose(playerId: string, pose: NetPose): void {
+    const racer = this.net ? this.race.racers.find((r) => this.netIds.get(r.id) === playerId) : undefined;
+    if (!racer || racer.kind !== 'remote') return;
+    const st = racer.state;
+    st.x = pose.x;
+    st.y = pose.y;
+    st.z = pose.z;
+    st.heading = pose.h;
+    st.velAng = pose.va;
+    st.speed = pose.sp;
+    st.vx = Math.sin(pose.va) * pose.sp;
+    st.vz = Math.cos(pose.va) * pose.sp;
+    st.vy = 0;
+    st.fwdSpeed = pose.sp;
+    st.slip = angleDiff(pose.h, pose.va);
+    st.steer = clamp(pose.dd, -1, 1);
+    st.drifting = pose.dr === 1;
+    st.driftDir = pose.dd;
+    st.nitroTime = pose.nt;
+    st.boostTime = pose.bs;
+    st.boostPower = pose.bs ? 8 : 0;
+    st.boostKind = pose.bs ? 'mini' : null;
+    st.stun = pose.st;
+    st.shield = pose.sh;
+    st.fog = pose.fog;
+    st.s = pose.s;
+    st.d = pose.d;
+    this.track.project(st.x, st.z, st.idx, this.proj);
+    st.idx = this.proj.idx;
+    st.grounded = st.y - this.track.heightAt(st.s) < 0.4;
+  }
+
+  /** 收到别的玩家的事件，转成本地事件走同一套特效 / 界面 */
+  applyNetEvent(playerId: string, ev: NetEvent): void {
+    const racer = this.net ? this.race.racers.find((r) => this.netIds.get(r.id) === playerId) : undefined;
+    if (!racer) return;
+    switch (ev.type) {
+      case 'boost':
+        this.handleEvent({ type: 'boost', racer: racer.id, kind: ev.kind as BoostKind | 'nitro' });
+        break;
+      case 'shieldBlock':
+        this.handleEvent({ type: 'shieldBlock', racer: racer.id });
+        break;
+      case 'finish':
+        // 对方的完赛时间以他那边为准
+        if (racer.state.finished) racer.state.finishTime = ev.time;
+        break;
+      default:
+        // 联机只有竞速，道具和聊天事件这里不处理
+        break;
+    }
+  }
+
+  /** 联机玩家退出了房间：把他的车移出比赛 */
+  removeNetPlayer(playerId: string): void {
+    const idx = this.race.racers.findIndex((r) => this.netIds.get(r.id) === playerId);
+    if (idx < 0) return;
+    const racer = this.race.racers[idx]!;
+    this.netIds.delete(racer.id);
+    if (!this.race.removeRacer(racer.id)) return;
+    this.visuals[idx]?.dispose();
+    this.visuals.splice(idx, 1);
+  }
+
+  private buildPose(st: VehicleState): NetPose {
+    return {
+      x: st.x,
+      y: st.y,
+      z: st.z,
+      h: st.heading,
+      va: st.velAng,
+      sp: st.speed,
+      dr: st.drifting ? 1 : 0,
+      dd: st.driftDir,
+      nt: st.nitroTime > 0 ? 1 : 0,
+      bs: st.boostTime > 0 ? 1 : 0,
+      st: st.stun,
+      sh: st.shield > 0 ? 1 : 0,
+      fog: st.fog,
+      s: st.s,
+      d: st.d,
+      lap: st.lap,
+      fin: st.finished ? 1 : 0,
+    };
+  }
+
   /** paused 时物理和动画都停住，但画面照常渲染 */
   update(dt: number, paused: boolean): void {
     const race = this.race;
@@ -93,39 +204,60 @@ export class RaceView {
 
     if (!paused) {
       if (race.phase === 'grid') {
-        this.gridTimer -= dt;
-        if (this.gridTimer <= 0) race.startCountdown();
+        this.gridDelay -= dt;
+        if (this.gridDelay <= 0) race.startCountdown();
       }
       this.acc += Math.min(dt, 0.1);
       let steps = 0;
       while (this.acc >= PHYS.DT && steps < 12) {
-        for (const v of this.visuals) v.save();
+        // 远端车的位姿由网络写入，不走物理步的插值
+        for (let i = 0; i < this.visuals.length; i++) {
+          if (race.racers[i]!.kind !== 'remote') this.visuals[i]!.save();
+        }
         if (p) p.input = this.input;
         race.step(PHYS.DT);
-        for (let i = 0; i < this.visuals.length; i++) this.visuals[i]!.sync(race.racers[i]!.state);
+        for (let i = 0; i < this.visuals.length; i++) {
+          if (race.racers[i]!.kind !== 'remote') this.visuals[i]!.sync(race.racers[i]!.state);
+        }
         this.acc -= PHYS.DT;
         steps++;
         for (const ev of race.drainEvents()) this.handleEvent(ev);
       }
       if (steps >= 12) this.acc = 0;
+
+      // 联机：20 Hz 广播自己的位姿
+      if (this.net && p && (race.phase === 'racing' || race.phase === 'finished')) {
+        this.poseTimer += dt;
+        if (this.poseTimer >= 0.05) {
+          this.poseTimer = 0;
+          this.net.sendPose(this.buildPose(p.state));
+        }
+      }
     }
 
     const alpha = this.acc / PHYS.DT;
     for (let i = 0; i < this.visuals.length; i++) {
-      this.visuals[i]!.update(race.racers[i]!.state, alpha, adt, this.track);
+      const r = race.racers[i]!;
+      if (r.kind === 'remote') this.visuals[i]!.updateRemote(r.state, dt, this.track);
+      else this.visuals[i]!.update(r.state, alpha, adt, this.track);
     }
     this.effects.update(adt, race.racers);
     this.effects.syncItems(race.items);
     this.trackVisual.update(adt);
     this.scenery?.update?.(adt, this.gfx.camera);
 
+    // 相机跟本机玩家；联机观战（迟到者）时跟排第一的车
     let boost = 0;
-    if (p) {
-      const st = p.state;
-      boost = st.nitroTime > 0 ? 1 : st.boostTime > 0 ? 0.6 : clamp((st.speed - p.spec.topSpeed) / 15, 0, 0.5);
-      const camMode = race.phase === 'grid' || race.phase === 'countdown' ? 'intro' : st.finished ? 'finish' : 'race';
+    const target = p ?? race.racers[0];
+    if (target) {
+      const st = target.state;
+      boost = st.nitroTime > 0 ? 1 : st.boostTime > 0 ? 0.6 : clamp((st.speed - target.spec.topSpeed) / 15, 0, 0.5);
+      const camMode = !p || race.phase === 'grid' || race.phase === 'countdown' ? (p ? 'intro' : 'race') : st.finished ? 'finish' : 'race';
       this.cam.update(st, this.track, dt, boost, camMode);
       this.focus.set(st.x, st.y, st.z);
+    }
+    if (p) {
+      const st = p.state;
       this.audio.setEngine({
         speed01: st.speed / p.spec.topSpeed,
         throttle: st.throttle,
@@ -155,6 +287,7 @@ export class RaceView {
           this.audio.sfx('go');
           break;
         case 'boost':
+          this.net?.sendEvent({ type: 'boost', kind: ev.kind });
           if (ev.kind === 'nitro') {
             this.audio.sfx('nitro');
             this.cam.shake(0.5);
@@ -183,6 +316,7 @@ export class RaceView {
           this.audio.sfx(ev.best ? 'bestLap' : 'lap');
           break;
         case 'finish':
+          this.net?.sendEvent({ type: 'finish', time: ev.time, rank: ev.rank });
           this.audio.sfx('finish');
           this.hooks.onPlayerFinish();
           break;
@@ -234,6 +368,7 @@ export class RaceView {
       });
     }
     return {
+      mode: this.race.mode,
       minimap: this.track.minimap,
       bounds: this.track.bounds,
       cars: this.race.racers.map((r) => ({

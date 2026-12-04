@@ -123,6 +123,30 @@ describe('车辆手感', () => {
     expect(p.state.boostTime).toBeGreaterThan(0);
   });
 
+  it('小喷键：按住油门不放，按一下小喷键也能触发小喷', () => {
+    const race = soloRace();
+    const p = race.player!;
+    const bot = new BotDriver({ drift: false, nitro: false });
+    run(race, 4.5, () => Object.assign(p.input, bot.update(p.state, track, DT)));
+    run(race, 0.35, () => {
+      p.input.throttle = true;
+      p.input.steer = 1;
+      p.input.drift = true;
+    });
+    p.input.drift = false;
+    p.input.steer = 0;
+    race.step(DT);
+    race.drainEvents();
+    // 油门一直按着，只按小喷键
+    p.input.boost = true;
+    race.step(DT);
+    expect(race.drainEvents()).toContainEqual({ type: 'boost', racer: p.id, kind: 'mini' });
+    // 一直按着不放不会重复触发
+    race.step(DT);
+    expect(race.drainEvents().some((e) => e.type === 'boost')).toBe(false);
+    p.input.boost = false;
+  });
+
   it('漂移时间太短不算数，没有小喷', () => {
     const race = soloRace();
     const p = race.player!;
@@ -225,6 +249,30 @@ describe('比赛流程', () => {
       race.step(DT);
     }
     expect(race.player!.state.x).toBeCloseTo(x0, 6);
+  });
+
+  it('倒计时期间 AI 也原地不动，出发后才起步', () => {
+    const racers: RacerSetup[] = [0, 1, 2].map((i) => ({
+      name: `AI${i}`,
+      kind: 'ai' as const,
+      spec: CAR_SPECS[i]!,
+      paint: '#fff',
+      skill: 0.9,
+    }));
+    const race = new Race({ track, mode: 'speed', laps: 1, racers });
+    race.startCountdown();
+    const before = race.racers.map((r) => ({ x: r.state.x, z: r.state.z }));
+    for (let i = 0; i < 2.5 / DT; i++) race.step(DT);
+    expect(race.phase).toBe('countdown');
+    race.racers.forEach((r, i) => {
+      expect(r.state.speed).toBe(0);
+      expect(r.state.x).toBe(before[i]!.x);
+      expect(r.state.z).toBe(before[i]!.z);
+    });
+    for (let i = 0; i < 1 / DT; i++) race.step(DT);
+    expect(race.phase).toBe('racing');
+    for (let i = 0; i < 2 / DT; i++) race.step(DT);
+    expect(race.racers.every((r) => r.state.speed > 10)).toBe(true);
   });
 
   it('AI 能跑完全程，排名按进度排序', () => {

@@ -1,6 +1,9 @@
 import { createAudio, type GameAudio, type MusicId } from '../audio';
 import { CAR_SPECS, createCarViewer, getCarSpec } from '../cars';
 import { Input } from '../input/input';
+import { createNetClient, msUntilStart, type NetClient } from '../net';
+import { createLobby } from '../net/lobby';
+import type { NetStart, RoomInfo, RoomPlayer } from '../net/types';
 import { Gfx } from '../render/gfx';
 import type { Track } from '../sim/track';
 import { buildTrack } from '../sim/trackBuilder';
@@ -13,7 +16,8 @@ import { RaceView } from './RaceView';
 import { loadSelections, loadSettings, saveSelections, saveSettings } from './settings';
 
 const AI_NAMES = ['弯道快手', '氮气富翁', '漂移学徒', '直线王者', '贴墙大师', '深夜车手', '追光者', '不进则退', '一路超车', '弯道诗人'];
-const SKILL: Record<Difficulty, number> = { easy: 0.8, normal: 0.86, hard: 0.92, master: 0.98 };
+// AI 水平：弯道速度 = 剖面速度 × 水平；直道极速另外按 autopilot 里的 topScale 略降
+const SKILL: Record<Difficulty, number> = { easy: 0.74, normal: 0.82, hard: 0.9, master: 0.98 };
 const RACE_MUSIC: MusicId[] = ['race1', 'race2', 'race3'];
 const AI_COUNT = 5;
 
@@ -35,6 +39,7 @@ export class App {
   private selections: UISelections;
   private trackCache = new Map<string, TrackEntry>();
   private view: RaceView | null = null;
+  private net: NetClient;
   private state: AppState = 'menu';
   private last = performance.now();
   private fps = 60;
@@ -59,7 +64,17 @@ export class App {
     const entries = this.buildTrackEntries();
     this.fixSelections();
 
+    this.net = createNetClient({
+      onStatus: () => {},
+      onRooms: () => {},
+      onRoom: (room, players) => this.onNetRoom(room, players),
+      onStart: (start) => this.onNetStart(start),
+      onPose: (id, pose) => this.view?.applyNetPose(id, pose),
+      onEvent: (id, ev) => this.view?.applyNetEvent(id, ev),
+    });
+
     const ctx: UIContext = {
+      online: true,
       tracks: entries.map((e) => e.info),
       cars: CAR_SPECS,
       selections: this.selections,
@@ -71,11 +86,11 @@ export class App {
         toMenu: () => this.toMenu(),
         pause: () => this.togglePause(),
         resume: () => this.togglePause(),
-        restart: () => this.startRace(),
+        restart: () => (this.view?.online ? this.toMenu() : this.startRace()),
         quit: () => this.toMenu(),
         applySettings: (s) => this.applySettings(s),
         virtualKey: (key, down) => this.input.setVirtual(key, down),
-        createLobby: () => null,
+        createLobby: (el) => this.createLobby(el),
         uiSound: (name) =>
           this.audio.sfx(name === 'click' ? 'uiClick' : name === 'back' ? 'uiBack' : name === 'hover' ? 'uiHover' : 'uiStart'),
       },
@@ -174,6 +189,87 @@ export class App {
     this.audio.playMusic(RACE_MUSIC[TRACKS.indexOf(entry.def) % RACE_MUSIC.length]!);
   }
 
+  private createLobby(el: HTMLElement): { dispose(): void } {
+    const sfx = { click: 'uiClick', back: 'uiBack', hover: 'uiHover', start: 'uiStart', error: 'uiBack' } as const;
+    return createLobby(el, this.net, {
+      tracks: this.buildTrackEntries().map((e) => e.info),
+      getSelection: () => ({ trackId: this.selections.trackId, laps: this.selections.laps }),
+      getProfile: () => ({ name: this.settings.name, carId: this.selections.carId, paint: this.selections.paint }),
+      sound: (name) => this.audio.sfx(sfx[name]),
+      leave: () => this.toMenu(),
+      saveName: (name) => {
+        this.settings.name = name;
+        saveSettings(this.settings);
+      },
+      carName: (id) => getCarSpec(id).name,
+    });
+  }
+
+  /** 联机开赛：按服务器给的名单和开赛时刻建比赛 */
+  private onNetStart(start: NetStart): void {
+    const entry = this.trackCache.get(start.trackId);
+    if (!entry) return;
+    this.disposeView();
+
+    const selfId = this.net.selfId;
+    const racers: RacerSetup[] = start.players.map((p) => ({
+      name: p.name,
+      kind: p.id === selfId ? 'player' : 'remote',
+      spec: getCarSpec(p.carId),
+      paint: p.paint,
+    }));
+    for (let i = 0; i < start.fillAI; i++) {
+      const spec = CAR_SPECS[(i + 1) % CAR_SPECS.length]!;
+      racers.push({
+        name: AI_NAMES[i % AI_NAMES.length]!,
+        kind: 'ai',
+        spec,
+        paint: spec.paints[i % spec.paints.length]!,
+        skill: SKILL.normal + (i - 2) * 0.012,
+      });
+    }
+
+    this.view = new RaceView(
+      this.gfx,
+      entry.def,
+      entry.track,
+      { mode: 'speed', laps: start.laps, racers, keepOrder: true, online: true, seed: start.seed },
+      this.audio,
+      {
+        onEvent: (ev) => this.onRaceEvent(ev),
+        onPlayerFinish: () => {
+          this.finishTimer = 3;
+        },
+      },
+    );
+    // keepOrder 下赛车 id 就是名单里的下标
+    const ids = new Map<number, string>();
+    start.players.forEach((p, i) => ids.set(i, p.id));
+    this.view.setNet(this.net, ids);
+    // 倒计时 3 秒，出发时刻对齐服务器的 startAt
+    this.view.gridDelay = Math.max(0, msUntilStart(this.net, start.startAt) / 1000 - 3);
+
+    this.state = 'race';
+    this.finishTimer = -1;
+    this.audio.setPaused(false);
+    this.ui.show('race');
+    this.audio.playMusic(RACE_MUSIC[TRACKS.indexOf(entry.def) % RACE_MUSIC.length]!);
+  }
+
+  /** 联机房间名单变化：比赛中有玩家退出，就把他的车移出比赛 */
+  private onNetRoom(room: RoomInfo | null, players: RoomPlayer[]): void {
+    const view = this.view;
+    if (!view || !view.online) return;
+    if (!room) {
+      view.setNet(null, new Map());
+      return;
+    }
+    const alive = new Set(players.map((p) => p.id));
+    for (const id of view.netPlayerIds()) {
+      if (!alive.has(id)) view.removeNetPlayer(id);
+    }
+  }
+
   private onRaceEvent(ev: RaceEvent): void {
     if (!this.view) return;
     this.ui.onRaceEvent(ev, this.view.race.snapshot());
@@ -211,7 +307,10 @@ export class App {
   }
 
   private toMenu(): void {
+    this.net.leaveRoom();
     this.disposeView();
+    // 菜单状态下主循环不渲染，把画布上残留的最后一帧清掉
+    this.gfx.renderer.clear();
     this.state = 'menu';
     this.audio.setPaused(false);
     this.ui.show('menu');
