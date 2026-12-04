@@ -54,7 +54,7 @@ pnpm run track:check <赛道 id>   # 赛道几何检查
 pnpm run sim:bot <赛道 id>       # 脚本车手跑完整场
 ```
 
-调试参数：`?demo=1` 让脚本车手代打，`?autostart=1` 跳过菜单直接开赛，`?net=<地址>` 换联机服务器。
+调试参数：`?demo=1` 让脚本车手代打，`?autostart=1` 跳过菜单直接开赛，`?net=<地址>` 换联机服务器，`?quality=low|medium|high` 强制画质（同时关掉掉帧时的自动降档）。
 
 联机服务器在 `worker/` 下，本地调试：
 
