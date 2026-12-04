@@ -117,7 +117,6 @@ export function buildTown(p: Placer, kit: Kit, low: boolean): void {
   const winGeo = kit.own(new THREE.BoxGeometry(1, 1, 1));
   const winMat = kit.own(new THREE.MeshBasicMaterial());
   const walls = new THREE.InstancedMesh(wallGeo, wallMat, houses.length);
-  const roofs = new THREE.InstancedMesh(roofGeo, roofMat, houses.length);
   const roofList: { m: THREE.Matrix4; c: THREE.Color }[] = [];
   const local = new THREE.Matrix4();
   const put = (m: THREE.Matrix4, x: number, y: number, z: number, sx: number, sy: number, sz: number, c: THREE.Color): void => {
@@ -139,8 +138,10 @@ export function buildTown(p: Placer, kit: Kit, low: boolean): void {
       if (face === 1) put(m, 0, 1.1 / hs.h, 0.5 + 0.03 / hs.d, 1.15 / hs.w, 2.2 / hs.h, 0.14 / hs.d, DOOR);
     }
   }
-  // 窗户是边遍历边加的，实例数要等全部加完再定
+  // 窗户和屋顶是边遍历边加的，实例数要等全部加完再定：
+  // 平顶的钟楼没有屋顶，按房子数分配会多出一个落在世界原点的实例
   const wins = new THREE.InstancedMesh(winGeo, winMat, windows.length);
+  const roofs = new THREE.InstancedMesh(roofGeo, roofMat, roofList.length);
   setInstances(walls, houses.map((h) => ({ m: trs(h.x, h.y, h.z, h.yaw, h.w, h.h, h.d), c: h.wall })));
   setInstances(roofs, roofList);
   setInstances(wins, windows);
@@ -285,17 +286,18 @@ export function buildPierAndBeach(p: Placer, kit: Kit, low: boolean): void {
       parts.push(tint(new THREE.CylinderGeometry(0.2, 0.24, 6.5, 6).translate(px + sx * half, deckY - 3.3, z), 0x4d3b2c));
     }
   }
+  // 栈桥上的灯：灯杆从桥面立到灯头，灯头在杆顶
+  const lamps: THREE.Matrix4[] = [];
+  for (let z = z0 + 8; z <= z1 + 8; z += 14) {
+    const sx = Math.round(z / 14) % 2 === 0 ? 1 : -1;
+    lamps.push(trs(px + sx * 2.3, deckY + 2.5, z));
+    parts.push(box(0.08, 2.5, 0.08, px + sx * 2.3, deckY + 1.25, z, 0x4d3b2c));
+  }
   const pier = new THREE.Mesh(kit.own(mergeGeometries(parts)), kit.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })));
   pier.castShadow = true;
   pier.receiveShadow = true;
   pier.name = 'pier';
   kit.add(pier);
-  // 栈桥上的灯
-  const lamps: THREE.Matrix4[] = [];
-  for (let z = z0 + 8; z <= z1 + 8; z += 14) {
-    const sx = Math.round(z / 14) % 2 === 0 ? 1 : -1;
-    lamps.push(trs(px + sx * 2.3, deckY + 2.5, z));
-  }
   const lampGeo = kit.own(new THREE.BoxGeometry(0.34, 0.42, 0.34));
   const lampMat = kit.own(new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.8, 0.5).multiplyScalar(2.4) }));
   const lamp = new THREE.InstancedMesh(lampGeo, lampMat, lamps.length);
