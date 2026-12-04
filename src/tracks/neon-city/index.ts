@@ -1,5 +1,6 @@
-import type { TrackDef, TrackFeature, TrackTheme } from '../types';
+import type { SceneryContext, SceneryHandle, TrackDef, TrackFeature, TrackTheme } from '../types';
 import { buildLayout, SEGMENTS } from './layout';
+import { buildNeonScenery } from './scenery';
 
 const layout = buildLayout(SEGMENTS);
 const at = layout.at;
@@ -50,7 +51,7 @@ export const track: TrackDef = {
   theme: THEME,
   points: layout.points,
   features: FEATURES,
-  buildScenery() {
-    return undefined;
+  buildScenery(ctx: SceneryContext): SceneryHandle {
+    return buildNeonScenery(ctx, layout, THEME);
   },
 };
