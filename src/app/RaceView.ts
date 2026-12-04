@@ -102,27 +102,8 @@ export class RaceView {
     const p = this.race.player;
     if (p) this.cam.snap(p.state);
     this.effects.syncItems(this.race.items);
-    this.precompile();
-  }
-
-  /**
-   * 预编译着色器。粒子、尾焰、护盾这些效果开局时都是隐藏的，第一次漂移、第一次放氮气时才现场编译会卡一帧。
-   * 带着后期时要把渲染目标绑上再编译：往画布渲染和往缓冲渲染用的色调映射、色彩空间不同，编出来的不是同一套。
-   */
-  private precompile(): void {
-    const renderer = this.gfx.renderer;
-    const target = this.gfx.post ? new THREE.WebGLRenderTarget(4, 4) : null;
-    try {
-      if (target) renderer.setRenderTarget(target);
-      renderer.compile(this.gfx.scene, this.gfx.camera);
-    } catch (e) {
-      console.warn('[race] 着色器预编译失败，开赛时再编译', e);
-    } finally {
-      if (target) {
-        renderer.setRenderTarget(null);
-        target.dispose();
-      }
-    }
+    // 粒子、尾焰、护盾开局时都是隐藏的：先把贴图传上显存、着色器编好，第一次漂移、第一次放氮气才不卡
+    this.effects.warmup(gfx.renderer);
   }
 
   /** WebGL 上下文恢复后：环境贴图是烘焙出来的渲染目标，GL 句柄已经丢了，重新烘焙一次 */
@@ -251,6 +232,7 @@ export class RaceView {
     this.netIds.delete(racer.id);
     this.visuals[idx]?.dispose();
     this.visuals.splice(idx, 1);
+    this.effects.detachVehicle(racer.id);
   }
 
   private buildPose(st: VehicleState): NetPose {
