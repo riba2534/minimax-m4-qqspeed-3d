@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { THEME } from '../theme';
 import type { Terrain } from './terrain';
-import { axis2, type Kit } from './util';
+import { axis2, chunkGrid, type Kit } from './util';
 
 const VERT = /* glsl */ `
 uniform float uTime;
@@ -118,26 +118,6 @@ export function buildSea(terrain: Terrain, kit: Kit): Sea {
       pos[k + 2] = zs[j]!;
     }
   }
-  const idx = new Uint32Array((nx - 1) * (nz - 1) * 6);
-  let q = 0;
-  for (let j = 0; j < nz - 1; j++) {
-    for (let i = 0; i < nx - 1; i++) {
-      const a = j * nx + i;
-      const b = a + 1;
-      const d = a + nx;
-      const e = d + 1;
-      idx[q++] = a;
-      idx[q++] = d;
-      idx[q++] = b;
-      idx[q++] = b;
-      idx[q++] = d;
-      idx[q++] = e;
-    }
-  }
-  const geo = kit.own(new THREE.BufferGeometry());
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setIndex(new THREE.BufferAttribute(idx, 1));
-  geo.computeBoundingSphere();
 
   const uniforms = {
     uTime: { value: 0 },
@@ -156,10 +136,28 @@ export function buildSea(terrain: Terrain, kit: Kit): Sea {
     },
   };
   const mat = kit.own(new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms }));
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'sea';
-  mesh.frustumCulled = false;
-  kit.add(mesh);
+  // 按 32 × 32 格切块（核心区 384 m 一块），每块带包围球，视野外的海面不提交
+  // 被陆地盖住的格子（五个采样点的地面都高出海面 0.8 m）不建
+  const covered = (x: number, z: number): boolean => terrain.sample(x, z) > 0.8;
+  for (const mesh of chunkGrid(
+    kit,
+    'sea',
+    xs,
+    zs,
+    () => 0,
+    { position: new THREE.BufferAttribute(pos, 3) },
+    mat,
+    32,
+    (i, j) => {
+      const x = xs[i]!;
+      const z = zs[j]!;
+      const dx = xs[i + 1]! - x;
+      const dz = zs[j + 1]! - z;
+      return !(covered(x, z) && covered(x + dx, z) && covered(x, z + dz) && covered(x + dx, z + dz) && covered(x + dx / 2, z + dz / 2));
+    },
+  )) {
+    kit.add(mesh);
+  }
 
   return {
     update(dt: number): void {
