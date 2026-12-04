@@ -13,7 +13,7 @@
  * window.__netLog 是事件日志，window.__netErrors 是未捕获的错误。
  */
 import { CAR_SPECS } from '../src/cars';
-import { createNetClient, sessionOf } from '../src/net';
+import { createNetClient, newCid, sessionOf } from '../src/net';
 import { createLobby } from '../src/net/lobby';
 import type { NetClient, NetHandlers, NetPose, NetStart } from '../src/net/types';
 import { TRACKS } from '../src/tracks';
@@ -134,7 +134,7 @@ function makePeer(tag: string): Peer {
     },
     onEvent: (id, ev) => log(tag, `事件 ${short(id)} ${JSON.stringify(ev)}`),
   };
-  peer.net = createNetClient(handlers);
+  peer.net = createNetClient(handlers, { cid: newCid() });
   return peer;
 }
 

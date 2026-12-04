@@ -103,23 +103,78 @@ type Timer = ReturnType<typeof setTimeout>;
 const sessions = new WeakMap<NetClient, NetSession>();
 
 const CID_KEY = 'qqspeed-net-cid';
-let tabCid: string | null = null;
+const CID_CHANNEL = 'qqspeed-net-cid';
+
+/** 一个新的身份密钥：32 位十六进制。同一个页面里的多个客户端（预览页）各用一个 */
+export function newCid(): string {
+  return [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+interface CidMessage {
+  /** who：这个密钥还有谁在用；here：我还在用 */
+  t: 'who' | 'here';
+  cid: string;
+  token: string;
+}
+
+let cidReady: Promise<string> | null = null;
 
 /**
  * 本标签页的身份密钥：32 位十六进制，存在 sessionStorage 里，刷新页面不变。
  * 服务器用它算出公开 id（cid 本身不发给别的客户端），断线重连后还是同一个人。
+ *
+ * 复制标签页会把 sessionStorage 拷到新页面，两个页面用同一个密钥会互相把对方顶出房间。
+ * 所以第一次要用密钥时，先在 BroadcastChannel 上问一句「这个密钥还有谁在用」（最多等 0.2 秒）：
+ * 有别的页面应答就换一个新的。刷新时旧页面已经销毁，没有应答，沿用旧密钥。
  */
-function cid(): string {
-  if (tabCid) return tabCid;
-  const fresh = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+function claimCid(): Promise<string> {
+  let saved: string | null = null;
   try {
-    const saved = sessionStorage.getItem(CID_KEY);
-    tabCid = saved && /^[0-9a-f]{32}$/.test(saved) ? saved : fresh;
-    sessionStorage.setItem(CID_KEY, tabCid);
+    saved = sessionStorage.getItem(CID_KEY);
   } catch {
-    tabCid = fresh; // 存不了（隐私模式等）就用内存里的
+    // 读不到就当没有
   }
-  return tabCid;
+  const candidate = saved && /^[0-9a-f]{32}$/.test(saved) ? saved : newCid();
+  const token = newCid();
+  const finish = (id: string): string => {
+    try {
+      sessionStorage.setItem(CID_KEY, id);
+    } catch {
+      // 存不了（隐私模式等）就用内存里的
+    }
+    return id;
+  };
+  if (typeof BroadcastChannel !== 'function') return Promise.resolve(finish(candidate));
+  let channel: BroadcastChannel;
+  try {
+    channel = new BroadcastChannel(CID_CHANNEL);
+  } catch {
+    return Promise.resolve(finish(candidate));
+  }
+  return new Promise<string>((resolve) => {
+    let mine: string | null = null; // 还没定下来之前不替别人应答
+    let settled = false;
+    const post = (t: CidMessage['t'], cid: string): void => channel.postMessage({ t, cid, token } satisfies CidMessage);
+    const settle = (id: string): void => {
+      if (settled) return;
+      settled = true;
+      mine = finish(id);
+      resolve(mine);
+    };
+    channel.addEventListener('message', (e: MessageEvent) => {
+      const m = e.data as Partial<CidMessage> | null;
+      if (!m || typeof m.cid !== 'string' || m.token === token) return;
+      if (m.t === 'who' && mine === m.cid) post('here', mine);
+      else if (m.t === 'here' && m.cid === candidate) settle(newCid());
+    });
+    post('who', candidate);
+    setTimeout(() => settle(candidate), 200);
+  });
+}
+
+function cid(): Promise<string> {
+  cidReady ??= claimCid();
+  return cidReady;
 }
 
 /** 拿到客户端的扩展接口；不是 createNetClient 建的客户端返回 null */
@@ -169,8 +224,10 @@ function guard(name: string, fn: () => void): void {
   }
 }
 
-export function createNetClient(handlers: NetHandlers): NetClient {
+export function createNetClient(handlers: NetHandlers, options: { cid?: string } = {}): NetClient {
   const ep = resolveNetEndpoints();
+  // 同一个页面里的第二个客户端要换一个身份，否则服务器会把前一个当成重连顶掉
+  const ownCid = options.cid ? Promise.resolve(options.cid) : cid();
   // /health 的样本优先；它一直不通时退而用 WebSocket 心跳的样本
   const healthClock = new ServerClock();
   const wsClock = new ServerClock();
@@ -330,9 +387,18 @@ export function createNetClient(handlers: NetHandlers): NetClient {
     if (disposed || !intent || socket) return;
     if (retryTimer) clearTimeout(retryTimer);
     retryTimer = 0;
+    const roomId = intent.id;
+    // 身份密钥第一次要等「有没有别的页面在用」的应答（最多 0.2 秒）；之后都是现成的
+    void ownCid.then((id) => {
+      if (disposed || !intent || intent.id !== roomId || socket) return;
+      openSocket(roomId, id);
+    });
+  }
+
+  function openSocket(roomId: string, id: string): void {
     let ws: WebSocket;
     try {
-      ws = new WebSocket(`${ep.ws}${ep.ws.includes('?') ? '&' : '?'}room=${intent.id}&cid=${cid()}`);
+      ws = new WebSocket(`${ep.ws}${ep.ws.includes('?') ? '&' : '?'}room=${roomId}&cid=${id}`);
     } catch {
       handleDisconnect();
       return;
