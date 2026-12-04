@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import type { Track, TrackFrame, TrackProjection } from '../../../sim/track';
+import type { Track, TrackFrame } from '../../../sim/track';
 import type { Quality } from '../../../sim/types';
 import { STACK } from '../layout';
 import { THEME } from '../theme';
-import { TrackIndex, clamp, fbm, hash2, lerp, smoothstep, type Kit, type Nearest } from './util';
+import { TrackIndex, axis2, clamp, fbm, hash2, lerp, smoothstep, type Kit, type Nearest } from './util';
 
 /**
  * 地形：整条赛道在一座小岛上。高度场 = 解析的「岛」+ 贴着赛道走廊的修正。
@@ -39,7 +39,7 @@ const KNOLL = { x: 285, z: 185, r: 100, h: 30 } as const;
 /** 北边的火山 */
 const PEAK = { x: -150, z: -430, r: 340, h: 175 } as const;
 /** 小镇范围（铺地） */
-export const TOWN = { x0: -282, x1: 16, z0: 206, z1: 300 } as const;
+export const TOWN = { x0: -282, x1: 16, z0: 222, z1: 300 } as const;
 
 const polyOut = { sd: 0, w: 0 };
 
@@ -84,7 +84,8 @@ function terrace(x: number, z: number): number {
   const zs = STACK.legZ;
   if (z <= zs[0]!) return lerp(legY(0, x) - 0.7, 21.5, smoothstep(zs[0]! - 13, zs[0]! - 34, z));
   for (let k = 0; k < 4; k++) {
-    if (z < zs[k + 1]!) return lerp(legY(k, x), legY(k + 1, x), smoothstep(zs[k]! + 20, zs[k + 1]! - 20, z)) - 0.7;
+    // 腿间 56 m：两头各留一截平台，中间 9 m 是陡坎
+    if (z < zs[k + 1]!) return lerp(legY(k, x), legY(k + 1, x), smoothstep(zs[k]! + 23.5, zs[k + 1]! - 23.5, z)) - 0.7;
   }
   return legY(4, x) - 0.7;
 }
@@ -181,38 +182,6 @@ function corridor(x: number, z: number, base: number, index: TrackIndex, flat: n
 /** 走廊平区的宽度：从护栏外沿再留一格网格，边坡才不会翻过护栏 */
 export const flatZone = (step: number): number => step + 1.1;
 
-/** 贴地高度：摆场景物件用 */
-export function groundAt(x: number, z: number, index: TrackIndex): number {
-  return corridor(x, z, landInfo(x, z, info).h, index, flatZone(3.5));
-}
-
-/**
- * 三段式坐标轴：赛道附近 coreStep 米一格，小岛其余部分 islandStep 米一格，
- * 再往外按 1.2 倍放大到 far。远处如果一上来就放粗，岛边缘的影子和颜色会成块。
- */
-export function axis(coreMin: number, coreMax: number, coreStep: number, islandMin: number, islandMax: number, islandStep: number, far: number): number[] {
-  const out: number[] = [];
-  for (let v = coreMin; v <= coreMax + 1e-6; v += coreStep) out.push(v);
-  for (let v = coreMax + islandStep; v <= islandMax + 1e-6; v += islandStep) out.push(v);
-  const head: number[] = [];
-  for (let v = coreMin - islandStep; v >= islandMin - 1e-6; v -= islandStep) head.push(v);
-  let s = islandStep;
-  let v = islandMax;
-  while (v < far) {
-    s *= 1.2;
-    v += s;
-    out.push(v);
-  }
-  s = islandStep;
-  v = islandMin;
-  while (v > -far) {
-    s *= 1.2;
-    v -= s;
-    head.push(v);
-  }
-  return head.reverse().concat(out);
-}
-
 const lin = (hex: number): THREE.Color => new THREE.Color(hex);
 const C = {
   sandDry: lin(0xd9bb8c),
@@ -250,7 +219,7 @@ function surfaceColor(x: number, z: number, h: number, u: number, up: number, to
     mix3(_c, C.grassA, C.grassB, smoothstep(0.35, 0.7, n1));
     mix3(_c, _c, C.grassC, smoothstep(0.55, 0.8, n2) * 0.6);
     // 陡坡露岩，岩层带一点噪声条纹
-    const rock = smoothstep(0.93, 0.8, up + (n2 - 0.5) * 0.08);
+    const rock = smoothstep(0.965, 0.87, up + (n2 - 0.5) * 0.08);
     mix3(_c2, C.rockA, C.rockB, smoothstep(0.3, 0.7, n1));
     mix3(_c2, _c2, C.rockC, smoothstep(0.55, 0.9, fbm(h * 0.35 + x * 0.02, z * 0.02, 2)) * 0.6);
     mix3(_c, _c, _c2, rock);
@@ -277,7 +246,7 @@ function detailTexture(size: number): THREE.DataTexture {
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const n = 0.5 * tile(x / 32, y / 32, 8) + 0.3 * tile(x / 8, y / 8, 32) + 0.2 * hash2(x, y);
-      const v = Math.round(lerp(176, 255, n));
+      const v = Math.round(lerp(200, 255, n));
       const i = (y * size + x) * 4;
       data[i] = v;
       data[i + 1] = v;
@@ -327,8 +296,9 @@ const makeFrame = (): TrackFrame => ({ s: 0, x: 0, y: 0, z: 0, tx: 0, tz: 1, rx:
 export function buildTerrain(track: Track, index: TrackIndex, quality: Quality, kit: Kit): Terrain {
   const step = quality === 'low' ? 5 : 3.5;
   const island = quality === 'low' ? 12 : 8;
-  const xs = axis(-620, 260, step, -960, 660, island, 3200);
-  const zs = axis(-120, 400, step, -960, 480, island, 3200);
+  // 远处如果一上来就放粗，岛边缘的影子和颜色会成块
+  const xs = axis2(-620, 260, step, -960, 660, island, 3200, 1.2);
+  const zs = axis2(-120, 400, step, -960, 480, island, 3200, 1.2);
   const nx = xs.length;
   const nz = zs.length;
   const flat = flatZone(step);
@@ -480,7 +450,7 @@ export function buildTerrain(track: Track, index: TrackIndex, quality: Quality, 
       const up = 1 / Math.hypot(gx, 1, gz);
       pos.push(x, h, z);
       nor.push(-gx * up, up, -gz * up);
-      uv.push(x / 9, z / 9);
+      uv.push(x / 19, z / 19);
       const c = surfaceColor(x, z, h, U[k]!, up, TOWN[k]!, PEAK[k]!, S[k]!);
       col.push(c.r, c.g, c.b);
     }
@@ -512,7 +482,7 @@ export function buildTerrain(track: Track, index: TrackIndex, quality: Quality, 
         landInfo(x, z, info);
         pos.push(x, h, z);
         nor.push(-gx * up, up, -gz * up);
-        uv.push(x / 9, z / 9);
+        uv.push(x / 19, z / 19);
         const c = surfaceColor(x, z, h, info.u, up, info.town, info.peak, shadowAt(x, z));
         col.push(c.r, c.g, c.b);
       }
@@ -540,9 +510,54 @@ export function buildTerrain(track: Track, index: TrackIndex, quality: Quality, 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'terrain';
   mesh.receiveShadow = true;
-  // 洞口、边坡要真的把影子投到路面上；低画质省掉这一遍
-  mesh.castShadow = quality !== 'low';
   kit.add(mesh);
+
+  // ---- 投影替身：整块地形 23 万三角形全投一遍影子太浪费，只让赛道两侧 32 m 内的网格和洞顶去投。
+  // 替身自己不可见（不写颜色也不写深度），只在阴影贴图里起作用；更远的影子已经烘焙进顶点色。
+  if (quality !== 'low') {
+    const pp: number[] = [];
+    const push = (i: number): void => {
+      pp.push(pos[i * 3]!, pos[i * 3 + 1]!, pos[i * 3 + 2]!);
+    };
+    for (let j = 0; j < nz - 1; j++) {
+      for (let i = 0; i < nx - 1; i++) {
+        const a = j * nx + i;
+        if (index.nearest(xs[i]! + step * 0.5, zs[j]! + step * 0.5, near).dist > 32) continue;
+        const b = a + 1;
+        const d = a + nx;
+        const e = d + 1;
+        push(a);
+        push(d);
+        push(b);
+        push(b);
+        push(d);
+        push(e);
+      }
+    }
+    if (roof) {
+      const base = nx * nz;
+      const ncol = roof.cols + 1;
+      const rows = (pos.length / 3 - base) / ncol - 1;
+      for (let k = 0; k < rows; k++) {
+        for (let j = 0; j < roof.cols; j++) {
+          const a = base + k * ncol + j;
+          push(a);
+          push(a + 1);
+          push(a + ncol);
+          push(a + ncol);
+          push(a + 1);
+          push(a + ncol + 1);
+        }
+      }
+    }
+    const proxyGeo = kit.own(new THREE.BufferGeometry());
+    proxyGeo.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3));
+    const proxyMat = kit.own(new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+    const proxy = new THREE.Mesh(proxyGeo, proxyMat);
+    proxy.name = 'terrain-shadow-proxy';
+    proxy.castShadow = true;
+    kit.add(proxy);
+  }
 
   // ---- 海面着色器要的陆地高度图（只覆盖小岛核心区）
   const rect = { x0: -1000, z0: -1000, w: 1800, d: 1700 };

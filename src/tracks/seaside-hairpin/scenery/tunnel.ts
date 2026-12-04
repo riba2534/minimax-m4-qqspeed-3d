@@ -3,7 +3,7 @@ import { canvasTexture } from '../../../render/textures';
 import type { Track, TrackFrame } from '../../../sim/track';
 import { THEME } from '../theme';
 import type { Terrain } from './terrain';
-import { clamp, type Kit } from './util';
+import type { Kit } from './util';
 
 /** 拱形隧道：内壁拱筒 + 两端的洞门墙 + 灯带和顶灯。洞顶的山体在 terrain.ts 的洞顶片里。 */
 const SPRING = 3.4;
@@ -175,18 +175,11 @@ export function buildTunnel(track: Track, terrain: Terrain, kit: Kit): void {
   const stone = new Geo();
   const trim = new Geo();
   const lampSpots: { p: THREE.Vector3; yaw: number }[] = [];
-  /** 截面上的点 (d, y) → 世界坐标，s 处 */
-  const at = (s: number, d: number, y: number, out: THREE.Vector3): THREE.Vector3 => {
-    track.frameAt(s, f);
-    return out.set(f.x + f.rx * d, f.y + y, f.z + f.rz * d);
-  };
   /** 灯位：位置 + 朝向（灯的长边横在路面上） */
   const spot = (s: number, d: number, y: number): void => {
     track.frameAt(s, f);
     lampSpots.push({ p: new THREE.Vector3(f.x + f.rx * d, f.y + y, f.z + f.rz * d), yaw: Math.atan2(f.tx, f.tz) });
   };
-  const p = new THREE.Vector3();
-  const q = new THREE.Vector3();
 
   // ------------------------------------------------------------ 拱筒
   const stations = Math.ceil((s1 - s0 + 2 * FACE_OUT) / 4);

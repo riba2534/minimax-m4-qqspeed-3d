@@ -195,6 +195,26 @@ export function trs(x: number, y: number, z: number, ry = 0, sx = 1, sy = sx, sz
   return new THREE.Matrix4().compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz));
 }
 
-export function hexLin(hex: number): THREE.Color {
-  return new THREE.Color(hex);
+/** 坐标轴：core 段密、island 段稍疏、往外按 growth 倍放大到 far（地形和海面共用） */
+export function axis2(coreMin: number, coreMax: number, coreStep: number, islandMin: number, islandMax: number, islandStep: number, far: number, growth: number): number[] {
+  const out: number[] = [];
+  for (let v = coreMin; v <= coreMax + 1e-6; v += coreStep) out.push(v);
+  for (let v = coreMax + islandStep; v <= islandMax + 1e-6; v += islandStep) out.push(v);
+  const head: number[] = [];
+  for (let v = coreMin - islandStep; v >= islandMin - 1e-6; v -= islandStep) head.push(v);
+  let s = islandStep;
+  let v = islandMax;
+  while (v < far) {
+    s *= growth;
+    v += s;
+    out.push(v);
+  }
+  s = islandStep;
+  v = islandMin;
+  while (v > -far) {
+    s *= growth;
+    v -= s;
+    head.push(v);
+  }
+  return head.reverse().concat(out);
 }

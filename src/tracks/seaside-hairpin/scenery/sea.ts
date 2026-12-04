@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { THEME } from '../theme';
-import { axis, type Kit, type Terrain } from './terrainExports';
+import type { Terrain } from './terrain';
+import { axis2, type Kit } from './util';
 
 const VERT = /* glsl */ `
 uniform float uTime;
@@ -83,8 +84,8 @@ void main() {
   // 岸边浪花：贴岸一圈白沫，再加几道往岸上推的浪线
   float wob = sin(dot(vWorld.xz, vec2(0.31, 0.17)) + uTime * 0.9) * sin(dot(vWorld.xz, vec2(-0.13, 0.29)) - uTime * 0.6);
   float foam = smoothstep(0.55, 0.08, depth + wob * 0.12);
-  float band = sin(depth * 2.4 - uTime * 1.25 + wob * 1.6);
-  foam = max(foam, smoothstep(0.72, 1.0, band) * smoothstep(2.6, 0.4, depth) * 0.7);
+  float band = sin(depth * 4.2 - uTime * 1.25 + wob * 1.6);
+  foam = max(foam, smoothstep(0.8, 1.0, band) * smoothstep(1.6, 0.3, depth) * 0.5);
   col = mix(col, uFoam, foam * 0.85);
 
   // 远处融进天际线（海平线和天空地平线同色）
@@ -104,8 +105,8 @@ export interface Sea {
  * 浅滩的沙色和岸边浪花靠陆地高度图在着色器里算出来。
  */
 export function buildSea(terrain: Terrain, kit: Kit): Sea {
-  const xs = axis(-900, 700, 12, -1100, 900, 24, 5600);
-  const zs = axis(-700, 560, 12, -1100, 700, 24, 5600);
+  const xs = axis2(-900, 700, 12, -1100, 900, 24, 6200, 1.3);
+  const zs = axis2(-700, 560, 12, -1100, 700, 24, 6200, 1.3);
   const nx = xs.length;
   const nz = zs.length;
   const pos = new Float32Array(nx * nz * 3);
@@ -146,8 +147,8 @@ export function buildSea(terrain: Terrain, kit: Kit): Sea {
     uHorizon: { value: new THREE.Color(THEME.sky.horizon) },
     uZenith: { value: new THREE.Color(THEME.sky.zenith) },
     uDeep: { value: new THREE.Color(0x0b2f52) },
-    uShallow: { value: new THREE.Color(0x2a9d98) },
-    uSand: { value: new THREE.Color(0x9fb59a) },
+    uShallow: { value: new THREE.Color(0x1e7c84) },
+    uSand: { value: new THREE.Color(0x86a596) },
     uFoam: { value: new THREE.Color(0xfff0e0) },
     uLand: { value: terrain.landTex },
     uLandRect: {

@@ -13,7 +13,6 @@ const r2 = (v: number): number => Math.round(v * 100) / 100;
 export const LAYOUT = {
   /** 起点线位置（滨海直道中段），向西发车；z 由发卡群决定（最后一条腿就是滨海直道） */
   start: { x: -110, headingDeg: 180 },
-  seaLevelY: 0,
   /** 滨海直道高度；起点前后共 420 m 露天，再往西 120 m 穿岬角隧道 */
   seasideY: 4,
   plateauY: 22,

@@ -18,7 +18,7 @@ export const THEME: TrackTheme = {
     cloudColor: 0xffb49a,
   },
   fog: { color: 0xe9977a, near: 160, far: 3400 },
-  light: { sun: 0xffae6a, sunIntensity: 3.4, hemiSky: 0x7480d8, hemiGround: 0x9a6048, hemiIntensity: 1.0 },
+  light: { sun: 0xffae6a, sunIntensity: 3.4, hemiSky: 0x7480d8, hemiGround: 0x9a6048, hemiIntensity: 1.25 },
   road: { asphalt: '#4a4858', line: '#fff1d0', edge: '#ffe2a8', center: 'dashed' },
   curb: { a: '#ff6a3d', b: '#fff6ea' },
   wall: { base: '#f3f5f7', stripe: '#16c2bd', neon: 0x38f2e2, height: 1.2, style: 'barrier' },
