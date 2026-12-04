@@ -11,13 +11,17 @@
 </p>
 
 <p align="center">
+  <strong>这是一个测试仓库，由一句提示词生成，用来测试 MiniMax M4 的性能表现。</strong>
+</p>
+
+<p align="center">
   <a href="https://minimaxm4-qqspeed.riba2534.cn"><img src="https://img.shields.io/badge/在线试玩-minimaxm4--qqspeed.riba2534.cn-27d7ff?style=for-the-badge" alt="在线试玩" /></a>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js 22+" /></a>
   <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
   <a href="https://threejs.org/"><img src="https://img.shields.io/badge/Three.js-r187-000000?style=for-the-badge&logo=threedotjs&logoColor=white" alt="Three.js r187" /></a>
   <a href="https://vite.dev/"><img src="https://img.shields.io/badge/Vite-8-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite 8" /></a>
   <a href="https://developers.cloudflare.com/pages/"><img src="https://img.shields.io/badge/Cloudflare-Pages%20%2B%20Workers-F38020?style=for-the-badge&logo=cloudflare&logoColor=white" alt="Cloudflare Pages + Workers" /></a>
-  <a href="https://github.com/riba2534/qqspeed-3d/stargazers"><img src="https://img.shields.io/github/stars/riba2534/qqspeed-3d?style=for-the-badge&color=f5a623" alt="GitHub Stars" /></a>
+  <a href="https://github.com/riba2534/minimax-m4-qqspeed-3d/stargazers"><img src="https://img.shields.io/github/stars/riba2534/minimax-m4-qqspeed-3d?style=for-the-badge&color=f5a623" alt="GitHub Stars" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-0F766E?style=for-the-badge" alt="MIT License" /></a>
 </p>
 
@@ -50,6 +54,8 @@ QQ 飞车好玩的地方在一套循环：漂移过弯时集气，松开漂移�
 3. **全程序化素材**：车模、赛道、贴图、音效、音乐都由代码在运行时生成，游戏不加载任何图片、模型或音频文件。
 
 非官方项目，和腾讯无关，没有使用原版的任何素材；赛道、车辆和名字都是原创的。
+
+**这个仓库的主要目的不是做一款赛车游戏，而是测试 MiniMax M4 的性能表现。** 整个仓库由一句提示词生成，游戏是这次测试的题目。
 
 ### 和 QQ 飞车相比
 
