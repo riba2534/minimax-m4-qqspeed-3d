@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>音频自检 · QQ飞车 3D</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b1020;
+        --panel: #141b33;
+        --line: #26304f;
+        --text: #e8ecf8;
+        --dim: #93a0c2;
+        --ok: #3ddc97;
+        --bad: #ff5d6c;
+        --accent: #4cc9f0;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 24px;
+        background: var(--bg);
+        color: var(--text);
+        font: 14px/1.6 system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 22px;
+        font-style: italic;
+      }
+      h2 {
+        margin: 28px 0 10px;
+        font-size: 16px;
+        border-left: 4px solid var(--accent);
+        padding-left: 8px;
+      }
+      p {
+        margin: 4px 0;
+        color: var(--dim);
+      }
+      #status {
+        margin: 14px 0;
+        padding: 12px 16px;
+        border-radius: 8px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        font-size: 16px;
+      }
+      #status.ok {
+        border-color: var(--ok);
+        color: var(--ok);
+      }
+      #status.bad {
+        border-color: var(--bad);
+        color: var(--bad);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        background: var(--panel);
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      th,
+      td {
+        padding: 6px 10px;
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+        font-variant-numeric: tabular-nums;
+      }
+      th {
+        color: var(--dim);
+        font-weight: 500;
+      }
+      td.num {
+        text-align: right;
+      }
+      .ok {
+        color: var(--ok);
+      }
+      .bad {
+        color: var(--bad);
+      }
+      ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      li {
+        padding: 4px 0;
+        border-bottom: 1px dashed var(--line);
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        margin: 8px 0;
+      }
+      button {
+        font: inherit;
+        color: var(--text);
+        background: #1f2a4d;
+        border: 1px solid #36457a;
+        border-radius: 6px;
+        padding: 6px 12px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #2a3a6b;
+      }
+      button.on {
+        background: var(--accent);
+        color: #04121c;
+        border-color: var(--accent);
+      }
+      label {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        color: var(--dim);
+      }
+      input[type='range'] {
+        width: 220px;
+      }
+      a {
+        color: var(--accent);
+      }
+      code {
+        color: var(--dim);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>音频自检</h1>
+    <p>
+      用 OfflineAudioContext 把每个音效、每首音乐、引擎 / 胎噪 / 氮气在各个强度下离线渲染出来，量峰值、RMS、是否削波、主频。
+      合成代码和游戏里实时播放用的是同一套。可选参数：<code>?bars=8</code> 只渲染每首歌的前 8 小节（更快）。
+    </p>
+    <div id="status">正在离线渲染……</div>
+
+    <h2>试听（实时合成）</h2>
+    <div class="row" id="live-music"></div>
+    <div class="row" id="live-sfx"></div>
+    <div class="row">
+      <label>车速 <input id="live-speed" type="range" min="0" max="1.4" step="0.01" value="0" /><span id="live-speed-v">0.00</span></label>
+      <label><input id="live-throttle" type="checkbox" checked /> 油门</label>
+      <label><input id="live-boost" type="checkbox" /> 加速</label>
+      <label><input id="live-air" type="checkbox" /> 腾空</label>
+      <label><input id="live-active" type="checkbox" /> 引擎开</label>
+    </div>
+    <div class="row">
+      <label>漂移 <input id="live-drift" type="range" min="0" max="1" step="0.01" value="0" /></label>
+      <label><input id="live-nitro" type="checkbox" /> 氮气</label>
+      <label><input id="live-paused" type="checkbox" /> 暂停</label>
+      <label>总音量 <input id="live-master" type="range" min="0" max="1" step="0.01" value="0.8" /></label>
+      <label>音乐 <input id="live-music-vol" type="range" min="0" max="1" step="0.01" value="0.6" /></label>
+      <label>音效 <input id="live-sfx-vol" type="range" min="0" max="1" step="0.01" value="0.9" /></label>
+    </div>
+
+    <h2>检查项</h2>
+    <ul id="checks"></ul>
+
+    <h2>离线渲染结果</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>片段</th>
+          <th class="num">时长 s</th>
+          <th class="num">峰值</th>
+          <th class="num">RMS</th>
+          <th>削波</th>
+          <th>备注</th>
+          <th>WAV</th>
+        </tr>
+      </thead>
+      <tbody id="items"></tbody>
+    </table>
+
+    <script type="module" src="./audio.ts"></script>
+  </body>
+</html>
