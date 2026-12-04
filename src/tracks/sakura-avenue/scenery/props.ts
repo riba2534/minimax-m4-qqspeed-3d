@@ -456,8 +456,9 @@ function pavilion(st: Stage): void {
 
 /** 池边的木栈桥和小船 */
 function pierAndBoat(st: Stage): void {
-  const x = POND.x + 8;
-  const z0 = POND.z + 57;
+  // 栈桥在河道入池口的东侧：x 再往西就落在河道里，桥头接不到岸
+  const x = POND.x + 26;
+  const z0 = POND.z + 50;
   const z1 = POND.z + 30;
   const deck = WATER_Y + 0.75;
   place(st, 'infield', 0, 0, 0, 0, (b) => {
